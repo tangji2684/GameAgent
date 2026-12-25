@@ -1,0 +1,570 @@
+<Window
+    x:Class="GameAgent.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:GameAgent.App.Controls"
+    Title="GameAgent">
+
+    <Grid x:Name="Root" Background="{StaticResource PageBrush}" RequestedTheme="Light">
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="L" Modifiers="Control" Invoked="OnOpenModelPickerAccelerator"/>
+            <KeyboardAccelerator Key="Enter" Modifiers="Control" Invoked="OnStartAccelerator"/>
+            <KeyboardAccelerator Key="P" Modifiers="Control,Shift" Invoked="OnPauseAccelerator"/>
+        </Grid.KeyboardAccelerators>
+
+        <Grid.RowDefinitions>
+            <RowDefinition Height="46"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- ============================================================ -->
+        <!--  Custom title bar                                             -->
+        <!-- ============================================================ -->
+        <Grid x:Name="AppTitleBar" Grid.Row="0" Background="Transparent">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="152"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="22,0,0,0" Spacing="10">
+                <Border Width="24" Height="24" CornerRadius="8" Background="{StaticResource InkBrush}">
+                    <TextBlock Text="G" FontFamily="{StaticResource DisplayFont}" FontSize="12" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock Text="GameAgent" FontFamily="{StaticResource DisplayFont}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" VerticalAlignment="Center" CharacterSpacing="-10"/>
+                <Border Width="1" Height="13" Background="{StaticResource HairlineBrush}" VerticalAlignment="Center" Margin="4,0"/>
+                <TextBlock x:Name="Loc00" Text="通用游戏智能体" FontSize="12" Foreground="{StaticResource InkTertiaryBrush}" VerticalAlignment="Center"/>
+            </StackPanel>
+
+            <Border Grid.Column="0" x:Name="HeaderStatusChip" HorizontalAlignment="Center" VerticalAlignment="Center" Background="#F5F6F8" BorderBrush="#E8EAEE" BorderThickness="1" CornerRadius="14" Padding="12,5">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <Ellipse x:Name="HeaderStatusDot" Width="6.5" Height="6.5" Fill="{StaticResource InkQuaternaryBrush}" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="HeaderStatusText" Text="待机" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource InkSecondaryBrush}" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- ============================================================ -->
+        <!--  Three-column workspace                                       -->
+        <!-- ============================================================ -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="272"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="344"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- ==================== LEFT: controls ==================== -->
+            <Border Grid.Column="0" Padding="26,8,22,18">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0">
+                        <!-- Process picker -->
+                        <TextBlock x:Name="Loc01" Text="选择控制的游戏进程" Style="{StaticResource SectionLabelStyle}"/>
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="ProcessPickerButton" Grid.Column="0" Style="{StaticResource GlassPillButtonStyle}" Height="44" CornerRadius="15" Padding="14,0,10,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OnProcessPickerClick" ToolTipService.ToolTip="选择要让智能体游玩的游戏窗口">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="ProcessPickerText" Grid.Column="0" Text="选择游戏进程" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource InkTertiaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                    <Path Grid.Column="1" Data="M 0 0 L 4 4 L 8 0" Stroke="{StaticResource InkTertiaryBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="8,1,0,0"/>
+                                </Grid>
+                                <Button.Flyout>
+                                    <Flyout x:Name="ProcessFlyout" Placement="BottomEdgeAlignedLeft" FlyoutPresenterStyle="{StaticResource GlassFlyoutPresenterStyle}" Opening="OnProcessFlyoutOpening">
+                                        <StackPanel Width="336" Spacing="10">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" Spacing="2">
+                                                    <TextBlock x:Name="Loc02" Text="选择游戏窗口" FontFamily="{StaticResource DisplayFont}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"/>
+                                                    <TextBlock x:Name="Loc03" Text="只列出可见、未最小化且有标题的桌面窗口" FontSize="11" Foreground="{StaticResource InkTertiaryBrush}"/>
+                                                </StackPanel>
+                                                <Button x:Name="Loc04" Grid.Column="1" Style="{StaticResource GlassPillButtonStyle}" Width="34" Height="34" CornerRadius="17" Padding="0" Click="OnRefreshProcessClick" ToolTipService.ToolTip="刷新窗口列表">
+                                                    <FontIcon Glyph="&#xE72C;" FontSize="13"/>
+                                                </Button>
+                                            </Grid>
+                                            <ScrollViewer MaxHeight="308" VerticalScrollBarVisibility="Auto">
+                                                <StackPanel x:Name="ProcessListPanel" Spacing="4"/>
+                                            </ScrollViewer>
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                            <Button x:Name="RefreshProcessButton" Grid.Column="1" Style="{StaticResource GlassPillButtonStyle}" Width="44" Height="44" CornerRadius="15" Padding="0" Margin="8,0,0,0" Click="OnRefreshProcessClick" ToolTipService.ToolTip="刷新窗口列表">
+                                <FontIcon Glyph="&#xE72C;" FontSize="14"/>
+                            </Button>
+                        </Grid>
+                        <TextBlock x:Name="ProcessHintText" Margin="4,8,0,0" Style="{StaticResource FieldHintStyle}" Text="未选择窗口"/>
+
+                        <!-- Observation rate -->
+                        <TextBlock x:Name="Loc05" Text="模型观察的频率" Style="{StaticResource SectionLabelStyle}" Margin="0,23,0,0"/>
+                        <Border Style="{StaticResource GlassFieldStyle}" Margin="0,10,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="ObserveHzBox" Grid.Column="0" Style="{StaticResource BareTextBoxStyle}" Height="42" Text="5" InputScope="Number" GotFocus="OnNumericBoxGotFocus" LostFocus="OnFrequencyLostFocus" KeyDown="OnFrequencyKeyDown" ToolTipService.ToolTip="0.5–10 Hz，默认 5 Hz"/>
+                                <TextBlock Grid.Column="1" Text="Hz" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource InkTertiaryBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                            </Grid>
+                        </Border>
+                        <TextBlock x:Name="ObserveHintText" Margin="4,7,0,0" Style="{StaticResource FieldHintStyle}" Text="0.5–10 Hz · 每 0.2 秒读取一帧 1280×720 画面"/>
+
+                        <!-- Action rate -->
+                        <TextBlock x:Name="Loc06" Text="键鼠操作频率" Style="{StaticResource SectionLabelStyle}" Margin="0,21,0,0"/>
+                        <Border Style="{StaticResource GlassFieldStyle}" Margin="0,10,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="ActionHzBox" Grid.Column="0" Style="{StaticResource BareTextBoxStyle}" Height="42" Text="30" InputScope="Number" GotFocus="OnNumericBoxGotFocus" LostFocus="OnFrequencyLostFocus" KeyDown="OnFrequencyKeyDown" ToolTipService.ToolTip="5–60 Hz，默认 30 Hz"/>
+                                <TextBlock Grid.Column="1" Text="Hz" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource InkTertiaryBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                            </Grid>
+                        </Border>
+                        <TextBlock x:Name="ActionHintText" Margin="4,7,0,0" Style="{StaticResource FieldHintStyle}" Text="5–60 Hz · 每 33 毫秒执行一拍键鼠动作"/>
+
+                        <!-- Context length -->
+                        <Grid Margin="0,23,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="Loc07" Grid.Column="0" Text="模型上下文长度" Style="{StaticResource SectionLabelStyle}" VerticalAlignment="Center"/>
+                            <Border Grid.Column="1" Background="{StaticResource InkBrush}" CornerRadius="10" Padding="8,2,8,3" VerticalAlignment="Center">
+                                <TextBlock x:Name="ContextBubbleText" Text="168K" FontSize="11" FontWeight="SemiBold" Foreground="White" FontFamily="{StaticResource MonoFont}"/>
+                            </Border>
+                        </Grid>
+                        <controls:LiquidSlider x:Name="ContextSlider" Margin="0,11,0,0" Minimum="8" Maximum="256" StepFrequency="8" Value="168" ValueChanged="OnContextSliderChanged" ToolTipService.ToolTip="上下文预算 8K–256K，步进 8K"/>
+                        <Grid Margin="2,0,2,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="8K" FontSize="10.5" Foreground="{StaticResource InkQuaternaryBrush}"/>
+                            <TextBlock Grid.Column="1" Text="256K" FontSize="10.5" Foreground="{StaticResource InkQuaternaryBrush}"/>
+                        </Grid>
+                        <TextBlock x:Name="ContextHintText" Margin="4,7,0,0" Style="{StaticResource FieldHintStyle}" Text="上下文占满前优先保留任务、关键记忆与最近思考"/>
+
+                        <!-- Mode segmented control -->
+                        <TextBlock x:Name="Loc08" Text="运行模式" Style="{StaticResource SectionLabelStyle}" Margin="0,22,0,0"/>
+                        <Border Style="{StaticResource GlassFieldStyle}" Padding="3" CornerRadius="15" Margin="0,10,0,0">
+                            <Grid x:Name="ModeSegmentGrid" SizeChanged="OnModeSegmentSizeChanged">
+                                <Border x:Name="ModeThumb" CornerRadius="12" Background="{StaticResource PrimaryFillBrush}" HorizontalAlignment="Left" Width="100" IsHitTestVisible="False">
+                                    <Border.RenderTransform>
+                                        <TranslateTransform x:Name="ModeThumbTransform" X="0"/>
+                                    </Border.RenderTransform>
+                                </Border>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Button x:Name="AdaptiveModeButton" Grid.Column="0" Style="{StaticResource SegmentButtonStyle}" Content="动态思考" Foreground="White" Click="OnAdaptiveModeClick" ToolTipService.ToolTip="Adaptive Thinking：先思考再行动，按置信度动态分配思考深度"/>
+                                    <Button x:Name="InstantModeButton" Grid.Column="1" Style="{StaticResource SegmentButtonStyle}" Content="瞬时动作" Foreground="{StaticResource InkSecondaryBrush}" Opacity="0.74" Click="OnInstantModeClick" ToolTipService.ToolTip="Instant：不思考，直接输出最短动作，延迟最低"/>
+                                </Grid>
+                            </Grid>
+                        </Border>
+                        <TextBlock x:Name="ModeDescriptionText" Margin="4,10,0,0" Style="{StaticResource FieldHintStyle}" Text="先思考再行动 · 动态分配思考深度&#x0a;附带 24 秒记忆拼图与长程思考，适合探索与解谜"/>
+                    </StackPanel>
+
+                    <!-- Shortcuts -->
+                    <StackPanel Grid.Row="1" Margin="4,14,0,0" Spacing="6">
+                        <TextBlock x:Name="Loc09" Text="快捷键" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource InkTertiaryBrush}" CharacterSpacing="50"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Ctrl + L" FontFamily="{StaticResource MonoFont}" FontSize="10.5" Foreground="{StaticResource InkSecondaryBrush}" Margin="0,0,10,0"/>
+                            <TextBlock x:Name="Loc10" Grid.Row="0" Grid.Column="1" Text="打开模型选择" FontSize="10.5" Foreground="{StaticResource InkQuaternaryBrush}"/>
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Ctrl + Enter" FontFamily="{StaticResource MonoFont}" FontSize="10.5" Foreground="{StaticResource InkSecondaryBrush}" Margin="0,4,10,4"/>
+                            <TextBlock x:Name="Loc11" Grid.Row="1" Grid.Column="1" Text="开始 / 继续（输入框内为发送）" FontSize="10.5" Foreground="{StaticResource InkQuaternaryBrush}" Margin="0,4,0,4"/>
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Ctrl + Shift + P" FontFamily="{StaticResource MonoFont}" FontSize="10.5" Foreground="{StaticResource InkSecondaryBrush}" Margin="0,0,10,0"/>
+                            <TextBlock x:Name="Loc12" Grid.Row="2" Grid.Column="1" Text="暂停并释放按键" FontSize="10.5" Foreground="{StaticResource InkQuaternaryBrush}"/>
+                        </Grid>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ==================== CENTER: model bar, preview, log, composer ==================== -->
+            <Border Grid.Column="1" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1,0" Padding="22,2,22,14">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="12"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="12"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Model bar -->
+                    <Grid Grid.Row="0" Height="44">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Button x:Name="ModelPickerButton" Grid.Column="0" Style="{StaticResource GlassPillButtonStyle}" Height="40" CornerRadius="20" Padding="14,0,12,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OnModelPickerClick" ToolTipService.ToolTip="选择要加载的模型（Ctrl+L）">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Ellipse x:Name="ModelDot" Grid.Column="0" Width="7" Height="7" Fill="{StaticResource InkQuaternaryBrush}" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                                <TextBlock x:Name="ModelPickerText" Grid.Column="1" Text="选择要加载的模型" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource InkTertiaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8" Margin="8,0,0,0">
+                                    <Border Background="#F0F1F4" CornerRadius="6" Padding="5,2,5,2" VerticalAlignment="Center">
+                                        <TextBlock Text="Ctrl L" FontSize="9.5" Foreground="{StaticResource InkTertiaryBrush}" FontFamily="{StaticResource MonoFont}" CharacterSpacing="20"/>
+                                    </Border>
+                                    <Path Data="M 0 0 L 4 4 L 8 0" Stroke="{StaticResource InkTertiaryBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Grid>
+                            <Button.Flyout>
+                                <Flyout x:Name="ModelFlyout" Placement="BottomEdgeAlignedLeft" FlyoutPresenterStyle="{StaticResource GlassFlyoutPresenterStyle}" Opening="OnModelFlyoutOpening">
+                                    <StackPanel Width="372" Spacing="10">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Spacing="2">
+                                                <TextBlock x:Name="Loc13" Text="选择要加载的模型" FontFamily="{StaticResource DisplayFont}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"/>
+                                                <TextBlock x:Name="ModelFlyoutEndpointText" FontSize="11" Foreground="{StaticResource InkTertiaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="280" HorizontalAlignment="Left"/>
+                                            </StackPanel>
+                                            <Button x:Name="Loc14" Grid.Column="1" Style="{StaticResource GlassPillButtonStyle}" Width="34" Height="34" CornerRadius="17" Padding="0" Click="OnRefreshModelsClick" ToolTipService.ToolTip="刷新模型列表（Ctrl+L）">
+                                                <FontIcon Glyph="&#xE72C;" FontSize="13"/>
+                                            </Button>
+                                        </Grid>
+                                        <TextBlock x:Name="ModelFlyoutStatusText" FontSize="11" Foreground="{StaticResource InkTertiaryBrush}" TextWrapping="Wrap"/>
+                                        <ScrollViewer MaxHeight="292" VerticalScrollBarVisibility="Auto">
+                                            <StackPanel x:Name="ModelListPanel" Spacing="4"/>
+                                        </ScrollViewer>
+                                        <Border Height="1" Background="{StaticResource HairlineBrush}"/>
+                                        <TextBlock x:Name="ModelFlyoutTipText" FontSize="10.5" Foreground="{StaticResource InkQuaternaryBrush}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+
+                        <Button x:Name="LoadModelButton" Grid.Column="1" Style="{StaticResource PrimaryPillButtonStyle}" Height="40" CornerRadius="20" Padding="14,0" Margin="8,0,0,0" MinWidth="90" Click="OnLoadModelClick" ToolTipService.ToolTip="加载所选模型到显存（Ollama）或校验远端接口（OpenAI 兼容）">
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <FontIcon Glyph="&#xE896;" FontSize="12"/>
+                                <TextBlock x:Name="LoadButtonText" Text="加载模型" FontSize="12.5" FontWeight="SemiBold"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="UnloadModelButton" Grid.Column="2" Style="{StaticResource GlassPillButtonStyle}" Height="40" CornerRadius="20" Padding="14,0" Margin="8,0,0,0" MinWidth="90" Click="OnUnloadModelClick" ToolTipService.ToolTip="卸载模型并释放显存（运行中会先安全停止会话）">
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <FontIcon Glyph="&#xE74D;" FontSize="12"/>
+                                <TextBlock x:Name="Loc15" Text="卸载模型" FontSize="12.5" FontWeight="SemiBold"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="SettingsButton" Grid.Column="3" Style="{StaticResource GlassPillButtonStyle}" Width="40" Height="40" CornerRadius="20" Padding="0" Margin="8,0,0,0" Click="OnSettingsClick" ToolTipService.ToolTip="模型服务设置（Ollama / OpenAI 兼容）">
+                            <FontIcon Glyph="&#xE713;" FontSize="15"/>
+                            <Button.Flyout>
+                                <Flyout x:Name="SettingsFlyout" Placement="BottomEdgeAlignedRight" FlyoutPresenterStyle="{StaticResource GlassFlyoutPresenterStyle}">
+                                    <StackPanel Width="392" Spacing="11">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock x:Name="Loc16" Text="模型服务设置" FontFamily="{StaticResource DisplayFont}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"/>
+                                            <TextBlock x:Name="Loc17" Text="Ollama 支持真正加载/卸载模型并管理显存；OpenAI 兼容接口适用于 vLLM、LM Studio、llama.cpp server 或云端 API。" FontSize="11" Foreground="{StaticResource InkTertiaryBrush}" TextWrapping="Wrap" LineHeight="17"/>
+                                        </StackPanel>
+
+                                        <StackPanel Spacing="5">
+                                            <TextBlock x:Name="SettingsLanguageLabel" Text="界面语言" Style="{StaticResource SectionLabelStyle}" FontSize="11"/>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Button x:Name="SettingsLanguageZhButton" Grid.Column="0" Style="{StaticResource PrimaryPillButtonStyle}" Height="32" CornerRadius="16" Padding="8,0" FontSize="12" Content="简体中文" Click="OnSettingsLanguageZhClick"/>
+                                                <Button x:Name="SettingsLanguageEnButton" Grid.Column="1" Style="{StaticResource GlassPillButtonStyle}" Height="32" CornerRadius="16" Padding="8,0" FontSize="12" Content="English" Click="OnSettingsLanguageEnClick" Margin="8,0,0,0"/>
+                                            </Grid>
+                                        </StackPanel>
+
+                                        <TextBlock x:Name="SettingsModelSectionLabel" Text="模型服务" Style="{StaticResource SectionLabelStyle}" FontSize="11"/>
+
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Button x:Name="SettingsOllamaButton" Grid.Column="0" Style="{StaticResource PrimaryPillButtonStyle}" Height="34" CornerRadius="17" Padding="8,0" FontSize="12" Content="Ollama 本地" Click="OnSettingsProviderOllamaClick"/>
+                                            <Button x:Name="SettingsOpenAiButton" Grid.Column="1" Style="{StaticResource GlassPillButtonStyle}" Height="34" CornerRadius="17" Padding="8,0" FontSize="12" Content="OpenAI 兼容" Click="OnSettingsProviderOpenAiClick" Margin="8,0,0,0"/>
+                                        </Grid>
+
+                                        <StackPanel Spacing="5">
+                                            <TextBlock x:Name="Loc18" Text="服务地址" Style="{StaticResource SectionLabelStyle}" FontSize="11"/>
+                                            <Border Style="{StaticResource GlassFieldStyle}" Height="40" CornerRadius="13">
+                                                <TextBox x:Name="SettingsBaseUrlBox" Style="{StaticResource BareTextBoxStyle}" Height="38" PlaceholderText="http://127.0.0.1:11434" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="Normal"/>
+                                            </Border>
+                                            <TextBlock x:Name="SettingsProviderHint" Style="{StaticResource FieldHintStyle}" Text="例如 http://127.0.0.1:11434；可只填根地址，程序会自动补全 /v1。"/>
+                                        </StackPanel>
+
+                                        <StackPanel Spacing="5">
+                                            <TextBlock x:Name="Loc19" Text="API Key（可选）" Style="{StaticResource SectionLabelStyle}" FontSize="11"/>
+                                            <Border Style="{StaticResource GlassFieldStyle}" Height="40" CornerRadius="13">
+                                                <TextBox x:Name="SettingsApiKeyBox" Style="{StaticResource BareTextBoxStyle}" Height="38" PlaceholderText="本地服务通常留空；仅保存在本机 settings.json" FontSize="12" FontWeight="Normal"/>
+                                            </Border>
+                                        </StackPanel>
+
+                                        <StackPanel Spacing="5">
+                                            <TextBlock x:Name="Loc20" Text="附加请求参数（可选 JSON）" Style="{StaticResource SectionLabelStyle}" FontSize="11"/>
+                                            <Border Style="{StaticResource GlassFieldStyle}" Height="40" CornerRadius="13">
+                                                <TextBox x:Name="SettingsExtraBodyBox" Style="{StaticResource BareTextBoxStyle}" Height="38" PlaceholderText="例：{&quot;chat_template_kwargs&quot;:{&quot;enable_thinking&quot;:&quot;__THINK__&quot;}}" FontFamily="{StaticResource MonoFont}" FontSize="11" FontWeight="Normal"/>
+                                            </Border>
+                                            <TextBlock x:Name="Loc21" Style="{StaticResource FieldHintStyle}" Text="会合并进对话请求体。占位符 __THINK__ 在动态思考时为 true、瞬时动作为 false；很适合 vLLM 上的 Qwen3-VL 等模型。"/>
+                                        </StackPanel>
+
+                                        <TextBlock x:Name="SettingsErrorText" FontSize="11" Foreground="{StaticResource AccentRedBrush}" TextWrapping="Wrap" Visibility="Collapsed"/>
+                                        <Grid Margin="0,4,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Button x:Name="Loc22" Grid.Column="0" Style="{StaticResource GlassPillButtonStyle}" Height="38" CornerRadius="19" Content="取消" Click="OnSettingsCancelClick"/>
+                                            <Button x:Name="Loc23" Grid.Column="1" Style="{StaticResource PrimaryPillButtonStyle}" Height="38" CornerRadius="19" Content="保存并刷新模型" Click="OnSettingsSaveClick" Margin="8,0,0,0"/>
+                                        </Grid>
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+
+                        <Button x:Name="LanguageButton" Grid.Column="4" Style="{StaticResource GlassPillButtonStyle}" Height="40" CornerRadius="20" Padding="10,0" Margin="8,0,0,0" MinWidth="48" Click="OnLanguageToggleClick" ToolTipService.ToolTip="切换界面语言（中文 / English）">
+                            <TextBlock x:Name="LanguageButtonText" Text="中" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </Button>
+                    </Grid>
+
+                    <!-- Preview window -->
+                    <Border x:Name="PreviewHost" Grid.Row="1" Margin="0,10,0,0" Height="440" CornerRadius="26" BorderBrush="{StaticResource GlassStrokeBrush}" BorderThickness="1" Background="{StaticResource PreviewFillBrush}" SizeChanged="OnPreviewHostSizeChanged">
+                        <Grid>
+                            <Image x:Name="PreviewImage" Stretch="Uniform" Visibility="Collapsed"/>
+
+                            <!-- Empty state -->
+                            <StackPanel x:Name="PreviewEmptyPanel" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="9">
+                                <Border Width="62" Height="62" CornerRadius="31" Background="#F3F4F7" BorderBrush="#E7E9ED" BorderThickness="1" HorizontalAlignment="Center" Margin="0,0,0,4">
+                                    <Grid Width="28" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Border CornerRadius="5" BorderBrush="{StaticResource InkTertiaryBrush}" BorderThickness="1.6" Background="Transparent"/>
+                                        <Path Data="M 0 0 L 7 4 L 0 8 Z" Fill="{StaticResource InkTertiaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                                    </Grid>
+                                </Border>
+                                <TextBlock x:Name="PreviewEmptyTitle" Text="选择游戏窗口后开始观察" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource InkSecondaryBrush}" HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="PreviewEmptySubtitle" Text="画面会以 1280×720 · 5 Hz 送入模型" FontSize="11.5" Foreground="{StaticResource InkTertiaryBrush}" HorizontalAlignment="Center"/>
+                            </StackPanel>
+
+                            <!-- Paused overlay -->
+                            <Border x:Name="PausedOverlay" Visibility="Collapsed" Background="#8CFFFFFF" CornerRadius="25">
+                                <Border HorizontalAlignment="Center" VerticalAlignment="Center" Background="#FAFFFFFF" BorderBrush="#E3E5EA" BorderThickness="1" CornerRadius="20" Padding="22,16">
+                                    <StackPanel Spacing="6" HorizontalAlignment="Center">
+                                        <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource InkBrush}" HorizontalAlignment="Center" Margin="0,0,0,2">
+                                            <FontIcon Glyph="&#xE769;" FontSize="12" Foreground="White"/>
+                                        </Border>
+                                        <TextBlock x:Name="PausedTitle" Text="已暂停" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="PausedSubtitle" Text="键鼠已全部释放，画面采集已停止" FontSize="11.5" Foreground="{StaticResource InkSecondaryBrush}" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                            </Border>
+
+                            <!-- Preview chips -->
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14,14,0,0" Spacing="6">
+                                <Border Background="#E8FFFFFF" BorderBrush="#1F000000" BorderThickness="1" CornerRadius="13" Padding="9,5">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Ellipse x:Name="PreviewLiveDot" Width="6.5" Height="6.5" Fill="{StaticResource InkQuaternaryBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="PreviewLiveText" Text="待机" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource InkSecondaryBrush}"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="#D9FFFFFF" BorderBrush="#1F000000" BorderThickness="1" CornerRadius="13" Padding="9,5">
+                                    <TextBlock Text="1280 × 720" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource InkSecondaryBrush}"/>
+                                </Border>
+                                <Border Background="#D9FFFFFF" BorderBrush="#1F000000" BorderThickness="1" CornerRadius="13" Padding="9,5">
+                                    <TextBlock x:Name="PreviewRateText" Text="5 Hz" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource InkSecondaryBrush}"/>
+                                </Border>
+                            </StackPanel>
+                            <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,14,0" Background="#D9FFFFFF" BorderBrush="#1F000000" BorderThickness="1" CornerRadius="13" Padding="10,5">
+                                <TextBlock x:Name="PreviewModeText" Text="动态思考" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource InkSecondaryBrush}"/>
+                            </Border>
+                            <Border x:Name="PreviewCaptionChip" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="14,0,0,14" Background="#C7FFFFFF" BorderBrush="#1A000000" BorderThickness="1" CornerRadius="12" Padding="9,4" Visibility="Collapsed">
+                                <TextBlock x:Name="PreviewCaptionText" Text="最新画面" FontSize="10.5" Foreground="{StaticResource InkSecondaryBrush}"/>
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <!-- Thinking + action log -->
+                    <Border Grid.Row="3" Style="{StaticResource GlassCardStyle}" CornerRadius="26" Padding="14,12,12,8">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Grid Grid.Row="0" Height="28" Margin="4,0,4,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="Loc24" Grid.Column="0" Text="思考与操作" Style="{StaticResource PanelTitleStyle}" VerticalAlignment="Center"/>
+                                <Border Grid.Column="1" Background="#F0F1F4" CornerRadius="9" Padding="7,2,7,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="LogTurnCountText" Text="0 轮" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource InkSecondaryBrush}"/>
+                                </Border>
+                                <Button x:Name="ClearMemoryButton" Grid.Column="3" Style="{StaticResource GlassPillButtonStyle}" Height="26" CornerRadius="13" Padding="10,0" FontSize="10.5" FontWeight="SemiBold" Content="清空记忆" Click="OnClearMemoryClick" ToolTipService.ToolTip="清空最近 24 秒画面、历史思考与日志（运行中不可用）"/>
+                            </Grid>
+                            <Grid Grid.Row="1" Margin="0,6,0,0">
+                                <ScrollViewer x:Name="LogScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" ViewChanged="OnLogScrollViewChanged" Padding="0,0,6,0">
+                                    <StackPanel x:Name="LogStack" Spacing="9" Padding="2,2,2,8"/>
+                                </ScrollViewer>
+                                <StackPanel x:Name="LogEmptyPanel" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6" IsHitTestVisible="False">
+                                    <TextBlock x:Name="Loc25" Text="模型思考与操作日志会出现在这里" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource InkSecondaryBrush}" HorizontalAlignment="Center"/>
+                                    <TextBlock x:Name="Loc26" Text="加载模型并开始后，每轮规划、置信度、思考预算与动作都会实时显示" FontSize="11.5" Foreground="{StaticResource InkQuaternaryBrush}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="400"/>
+                                </StackPanel>
+                                <Button x:Name="ScrollBottomButton" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,10,6" Style="{StaticResource GlassPillButtonStyle}" Height="28" CornerRadius="14" Padding="12,0" FontSize="11" Content="↓ 回到底部" Visibility="Collapsed" Click="OnScrollBottomClick"/>
+                            </Grid>
+                        </Grid>
+                    </Border>
+
+                    <!-- Composer -->
+                    <Border Grid.Row="5" Background="{StaticResource GlassStrongFillBrush}" BorderBrush="{StaticResource GlassStrokeBrush}" BorderThickness="1" CornerRadius="24" Padding="12,8,8,8">
+                        <StackPanel Spacing="5">
+                            <TextBox x:Name="ComposerBox" Style="{StaticResource BareTextBoxStyle}" Height="28" PlaceholderText="发送信息给模型（补充目标或纠偏；Enter 发送，可附图片）" TextChanged="OnComposerTextChanged" KeyDown="OnComposerKeyDown" Paste="OnComposerPaste" FontSize="12.5" FontWeight="Normal" ToolTipService.ToolTip="运行中点击这里会自动暂停；发送后会自动恢复并把指令交给模型。支持点击图片按钮选择文件，或直接 Ctrl+V 粘贴截图"/>
+                            <ScrollViewer x:Name="ComposerAttachmentsScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled" Visibility="Collapsed">
+                                <StackPanel x:Name="ComposerAttachmentsPanel" Orientation="Horizontal" Spacing="8" Margin="0,3,0,0"/>
+                            </ScrollViewer>
+                            <Grid Height="38">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Grid x:Name="ContextRingHost" Grid.Column="0" Width="38" Height="38" ToolTipService.ToolTip="上下文占用">
+                                    <Ellipse x:Name="ContextRingTrack" Width="34" Height="34" Stroke="#E6E7EB" StrokeThickness="2.8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <Path x:Name="ContextRingArc" Width="38" Height="38" Stretch="None" Stroke="{StaticResource InkBrush}" StrokeThickness="2.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                    <TextBlock x:Name="ContextRingText" Text="N/A" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource InkSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Grid>
+                                <TextBlock x:Name="ContextDetailText" Grid.Column="1" Text="N/A" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource InkSecondaryBrush}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                <Border Grid.Column="2" Width="1" Height="22" Background="{StaticResource HairlineBrush}" Margin="12,0,12,0" VerticalAlignment="Center"/>
+
+                                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Button x:Name="StartButton" Style="{StaticResource PrimaryPillButtonStyle}" Height="36" CornerRadius="18" Padding="14,0" MinWidth="86" Click="OnStartClick" ToolTipService.ToolTip="开始 / 继续（Ctrl+Enter）">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <FontIcon x:Name="StartButtonIcon" Glyph="&#xE768;" FontSize="11"/>
+                                            <TextBlock x:Name="StartButtonText" Text="开始" FontSize="12.5" FontWeight="SemiBold"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="PauseButton" Style="{StaticResource GlassPillButtonStyle}" Height="36" CornerRadius="18" Padding="14,0" MinWidth="86" Click="OnPauseClick" ToolTipService.ToolTip="暂停并释放全部按键（Ctrl+Shift+P）">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <FontIcon Glyph="&#xE769;" FontSize="11"/>
+                                            <TextBlock x:Name="Loc27" Text="暂停" FontSize="12.5" FontWeight="SemiBold"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+
+                                <Button x:Name="AttachImageButton" Grid.Column="5" Style="{StaticResource GlassPillButtonStyle}" Width="38" Height="38" CornerRadius="19" Padding="0" Margin="0,0,8,0" VerticalAlignment="Center" Click="OnAttachImageClick" ToolTipService.ToolTip="添加图片发给模型（也可直接 Ctrl+V 粘贴截图，最多 4 张）">
+                                    <FontIcon Glyph="&#xE91B;" FontSize="14"/>
+                                </Button>
+
+                                <Button x:Name="SendButton" Grid.Column="6" Style="{StaticResource PrimaryPillButtonStyle}" Width="38" Height="38" CornerRadius="19" Padding="0" VerticalAlignment="Center" Click="OnSendClick" ToolTipService.ToolTip="发送给模型（Enter）" IsEnabled="False">
+                                    <Path x:Name="SendArrow" Width="15" Height="16" Stretch="Uniform" Data="M 8 16 L 8 2 M 3 7 L 8 2 L 13 7" Stroke="#FFFFFF" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Button>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- ==================== RIGHT: prompt ==================== -->
+            <Border Grid.Column="2" Style="{StaticResource GlassCardStyle}" Padding="16,14,16,14">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="Loc28" Grid.Column="0" Text="提示词" Style="{StaticResource PanelTitleStyle}" VerticalAlignment="Center"/>
+                        <Border Grid.Column="1" Background="#F0F1F4" CornerRadius="9" Padding="7,2,7,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="Loc29" Text="任务目标" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource InkSecondaryBrush}"/>
+                        </Border>
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <FontIcon Glyph="&#xE73E;" FontSize="10" Foreground="{StaticResource InkQuaternaryBrush}"/>
+                            <TextBlock x:Name="Loc30" Text="自动保存" FontSize="10.5" Foreground="{StaticResource InkQuaternaryBrush}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock x:Name="Loc31" Grid.Row="1" Margin="0,8,0,0" Text="告诉模型玩什么、目标是什么、有哪些限制。它会在每一轮思考中优先遵守。" FontSize="11.5" Foreground="{StaticResource InkSecondaryBrush}" TextWrapping="Wrap" LineHeight="18"/>
+
+                    <Border Grid.Row="2" Margin="0,12,0,0" Background="#70FFFFFF" BorderBrush="#E7E9ED" BorderThickness="1" CornerRadius="17" Padding="12,10,8,8">
+                        <TextBox x:Name="PromptBox" Style="{StaticResource BareTextBoxStyle}" AcceptsReturn="True" TextWrapping="Wrap" PlaceholderText="输入给模型的游戏提示词…" VerticalContentAlignment="Top" VerticalAlignment="Stretch" FontSize="12.8" FontWeight="Medium" ScrollViewer.VerticalScrollBarVisibility="Auto" TextChanged="OnPromptTextChanged" Padding="0,2,2,0"/>
+                    </Border>
+
+                    <Grid Grid.Row="3" Margin="2,8,2,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="PromptCountText" Grid.Column="0" Text="0 字" FontSize="10.5" Foreground="{StaticResource InkQuaternaryBrush}" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="Loc32" Grid.Column="1" Text="动作协议自动注入" FontSize="10.5" Foreground="{StaticResource InkQuaternaryBrush}" VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <StackPanel Grid.Row="4" Margin="0,14,0,0" Spacing="8">
+                        <TextBlock x:Name="Loc33" Text="追加场景策略" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource InkSecondaryBrush}" CharacterSpacing="30"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="Loc34" Grid.Column="0" Style="{StaticResource GlassPillButtonStyle}" Height="32" CornerRadius="16" Padding="4,0" FontSize="11" FontWeight="SemiBold" Content="探索解谜" Click="OnPresetExploreClick" HorizontalAlignment="Stretch" ToolTipService.ToolTip="把探索解谜策略追加到当前提示词"/>
+                            <Button x:Name="Loc35" Grid.Column="1" Style="{StaticResource GlassPillButtonStyle}" Height="32" CornerRadius="16" Padding="4,0" FontSize="11" FontWeight="SemiBold" Content="动作战斗" Click="OnPresetCombatClick" Margin="6,0" HorizontalAlignment="Stretch" ToolTipService.ToolTip="把动作战斗策略追加到当前提示词"/>
+                            <Button x:Name="Loc36" Grid.Column="2" Style="{StaticResource GlassPillButtonStyle}" Height="32" CornerRadius="16" Padding="4,0" FontSize="11" FontWeight="SemiBold" Content="竞速驾驶" Click="OnPresetDriveClick" HorizontalAlignment="Stretch" ToolTipService.ToolTip="把竞速驾驶策略追加到当前提示词"/>
+                        </Grid>
+                        <TextBlock x:Name="Loc37" Text="点击会把对应策略追加到提示词末尾，不会覆盖你已写的内容。" FontSize="10.5" Foreground="{StaticResource InkQuaternaryBrush}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Toast overlay -->
+            <Border x:Name="Toast" Grid.Column="0" Grid.ColumnSpan="3" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,10,0,0" Background="{StaticResource ToastFillBrush}" CornerRadius="19" Padding="14,9,16,9" Visibility="Collapsed" Canvas.ZIndex="80" IsHitTestVisible="False">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Ellipse x:Name="ToastDot" Width="7" Height="7" Fill="{StaticResource AccentGreenBrush}" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="ToastText" Foreground="White" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" MaxWidth="560"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

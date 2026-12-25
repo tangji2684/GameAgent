@@ -1,0 +1,19 @@
+name: Core tests
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+
+jobs:
+  core-tests:
+    # GameAgent.Core 与测试项目是平台无关的 net8.0，可在 Linux runner 上直接编译与测试。
+    # GameAgent.App（WinUI 3）需要 Windows 与 Windows App SDK，不在本工作流中构建。
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Run GameAgent.Core unit tests
+        run: dotnet test tests/GameAgent.Core.Tests/GameAgent.Core.Tests.csproj -c Release --nologo

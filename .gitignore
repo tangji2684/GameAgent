@@ -1,0 +1,23 @@
+# 构建输出
+bin/
+obj/
+dist/
+*.binlog
+TestResults/
+
+# IDE / 编辑器
+*.user
+*.suo
+.vs/
+.idea/
+.vscode/
+*.swp
+
+# 本机设置与日志
+*.log
+settings.json
+
+# 工具临时目录 / 系统文件
+.mono/
+.DS_Store
+Thumbs.db

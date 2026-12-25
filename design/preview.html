@@ -1,0 +1,1793 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GameAgent · 高保真交互原型</title>
+<style>
+  :root{
+    --ink:#1D1D1F; --ink-hover:#2C2C2E; --ink-pressed:#0F0F10;
+    --ink-2:#6E6E73; --ink-3:#8E8E93; --ink-4:#AEAEB2;
+    --hairline:#EEEEF1; --stroke:#E5E7EB; --stroke-soft:#ECEEF1; --stroke-hover:#D2D6DC;
+    --green:#34C759; --amber:#E69A2E; --red:#FF453A;
+    --soft:#F3F4F6; --soft-hover:#ECEEF1; --disabled:#E7E8EC; --disabled-ink:#B1B3B8;
+    --ui:"Segoe UI Variable Text","Segoe UI","PingFang SC","Noto Sans CJK SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+    --display:"Segoe UI Variable Display","Segoe UI","PingFang SC","Noto Sans CJK SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+    --mono:"Cascadia Mono","SF Mono","DejaVu Sans Mono",ui-monospace,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:#E9EBEF;
+    font-family:var(--ui); color:var(--ink);
+    position:relative; height:100vh; min-height:480px; overflow:hidden;
+    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  }
+  button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+  input,textarea{font:inherit;color:inherit;outline:none;background:transparent;border:none}
+  svg{display:block}
+  ::selection{background:rgba(29,29,31,.16)}
+
+  /* ───────────── window shell ───────────── */
+  .app{
+    width:1480px; height:940px; flex:none; position:relative;
+    background:#FFFFFF; border-radius:14px; overflow:hidden;
+    box-shadow:0 40px 90px -36px rgba(18,20,28,.38), 0 0 0 1px rgba(18,20,28,.07), 0 2px 6px rgba(18,20,28,.06);
+    display:flex; flex-direction:column;
+    user-select:none;
+  }
+  .stage{position:absolute; left:50%; top:50%; width:1480px; height:940px; transform-origin:center center; transform:translate(-50%,-50%) scale(1)}
+
+  /* ───────────── title bar ───────────── */
+  .titlebar{height:46px; flex:none; position:relative; display:flex; align-items:center; padding-left:22px; background:#fff; z-index:20}
+  .brand{display:flex; align-items:center; gap:10px}
+  .brand-logo{width:24px;height:24px;border-radius:8px;background:linear-gradient(180deg,#333336,#1D1D1F 55%,#141416);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.28), 0 1px 2px rgba(0,0,0,.18);
+    display:flex;align-items:center;justify-content:center;color:#fff;font-family:var(--display);font-weight:700;font-size:12px;letter-spacing:-.02em}
+  .brand-name{font-family:var(--display);font-size:14px;font-weight:600;letter-spacing:-.01em;color:var(--ink)}
+  .brand-div{width:1px;height:13px;background:var(--hairline);margin:0 4px}
+  .brand-sub{font-size:12px;color:var(--ink-3)}
+  .status-chip{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    display:flex;align-items:center;gap:7px;height:28px;padding:0 12px;border-radius:14px;
+    background:#F5F6F8;border:1px solid #E8EAEE;font-size:11.5px;font-weight:600;color:var(--ink-2);
+    transition:background .25s,border-color .25s,color .25s; white-space:nowrap}
+  .status-chip .dot{width:6.5px;height:6.5px;border-radius:50%;background:var(--ink-4);transition:background .25s}
+  .status-chip.running{background:#F0FAF2;border-color:#D5EFDB;color:#1B7A38}
+  .status-chip.running .dot{background:var(--green);box-shadow:0 0 0 3px rgba(52,199,89,.18)}
+  .status-chip.busy{background:#FFF7EA;border-color:#F3E2C2;color:#9A5B00}
+  .status-chip.busy .dot{background:var(--amber);animation:blink 1s ease-in-out infinite}
+  .status-chip.paused{background:#FFF7EA;border-color:#F3E2C2;color:#9A5B00}
+  .status-chip.paused .dot{background:var(--amber)}
+  .caption-btns{margin-left:auto;display:flex;height:46px;width:152px;justify-content:flex-end;align-items:stretch}
+  .cap{width:46px;height:46px;display:flex;align-items:center;justify-content:center;color:#1D1D1F;transition:background .15s}
+  .cap:hover{background:rgba(0,0,0,.055)}
+  .cap.close:hover{background:#E81123;color:#fff}
+
+  /* ───────────── workspace grid ───────────── */
+  .workspace{flex:1;min-height:0;display:grid;grid-template-columns:272px minmax(0,1fr) 344px;position:relative;background:#fff}
+
+  /* ───────────── left column ───────────── */
+  .left{padding:8px 22px 18px 26px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  .section-label{font-size:12px;font-weight:600;color:var(--ink-2);letter-spacing:.03em;line-height:16px}
+  .hint{font-size:11px;line-height:1.45;color:var(--ink-4);margin:7px 4px 0;text-wrap:pretty}
+
+  .picker-row{display:flex;margin-top:10px}
+  .picker-row .btn-picker{flex:1;min-width:0}
+  .btn-picker{
+    height:44px;border-radius:15px;padding:0 10px 0 14px;
+    background:linear-gradient(180deg,#FFFFFF,#F5F6F8 55%,#EFF1F4);
+    border:1px solid #DFE2E8;display:flex;align-items:center;gap:6px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.9), 0 1px 2px rgba(20,22,28,.05), 0 8px 18px -12px rgba(20,22,28,.16);
+    transition:border-color .18s, background .18s, box-shadow .18s, transform .08s;
+    position:relative; overflow:hidden;
+  }
+  .btn-picker::before{content:"";position:absolute;inset:0;border-radius:14px;pointer-events:none;
+    background:linear-gradient(180deg,rgba(255,255,255,.72),rgba(255,255,255,0) 48%);}
+  .btn-picker:hover{border-color:var(--stroke-hover);background:#fff}
+  .btn-picker:active{transform:translateY(.5px);background:#F0F2F5}
+  .btn-picker .txt{flex:1;min-width:0;text-align:left;font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .btn-picker .txt.ph{color:var(--ink-3);font-weight:600}
+  .btn-picker .chev{flex:none;color:var(--ink-3);margin-left:2px}
+  .btn-icon-44{
+    width:44px;height:44px;flex:none;margin-left:8px;border-radius:15px;
+    background:linear-gradient(180deg,#FFFFFF,#F5F6F8 55%,#EFF1F4);border:1px solid #DFE2E8;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.9), 0 1px 2px rgba(20,22,28,.05);
+    display:flex;align-items:center;justify-content:center;color:var(--ink-2);
+    transition:border-color .18s,background .18s,transform .08s;
+  }
+  .btn-icon-44:hover{border-color:var(--stroke-hover);background:#fff;color:var(--ink)}
+  .btn-icon-44:active{transform:translateY(.5px)}
+  .spin{animation:spin .9s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+
+  .field{
+    height:44px;border-radius:15px;margin-top:10px;padding:0 14px;
+    background:linear-gradient(180deg,#F1F3F6,#F9FAFB);border:1px solid #E2E5EA;
+    display:flex;align-items:center;gap:8px;
+    box-shadow:inset 0 1px 2px rgba(20,22,28,.04);
+    transition:border-color .18s, box-shadow .18s, background .18s;
+  }
+  .field:focus-within{border-color:#C9CDD5;background:#fff;box-shadow:0 0 0 3px rgba(29,29,31,.06), inset 0 1px 2px rgba(20,22,28,.03)}
+  .field input{flex:1;min-width:0;height:42px;font-size:13px;font-weight:600;color:var(--ink);caret-color:var(--ink)}
+  .field input::placeholder{color:#A1A1A6;font-weight:500}
+  .field .suffix{font-size:12px;font-weight:600;color:var(--ink-3);flex:none;margin-left:2px}
+  .field.invalid{border-color:#EFB6AF;box-shadow:0 0 0 3px rgba(255,69,58,.10)}
+
+  .ctx-head{display:flex;align-items:center;justify-content:space-between;margin-top:23px}
+  .ctx-bubble{background:var(--ink);color:#fff;border-radius:10px;padding:2px 8px 3px;font-family:var(--mono);font-size:11px;font-weight:600;
+    box-shadow:0 2px 6px -2px rgba(0,0,0,.3);font-variant-numeric:tabular-nums}
+
+  .slider{margin-top:11px;height:34px;position:relative;cursor:pointer;touch-action:none;outline:none;border-radius:8px}
+  .slider .track{position:absolute;left:0;right:0;top:15px;height:4px;border-radius:2px;background:#E6E7EB}
+  .slider .fill{position:absolute;left:0;top:15px;height:4px;border-radius:2px;background:var(--ink);width:0}
+  .slider .thumb{position:absolute;top:5px;left:0;width:24px;height:24px;border-radius:12px;background:linear-gradient(180deg,#FFFFFF,#EEF0F4);
+    border:1px solid #D8DBE1;box-shadow:0 3px 8px -2px rgba(20,22,28,.22), 0 1px 1px rgba(20,22,28,.08), inset 0 1px 0 #fff;
+    transition:box-shadow .18s, transform .18s cubic-bezier(.2,.8,.2,1)}
+  .slider .halo{position:absolute;top:2px;left:0;width:30px;height:30px;border-radius:15px;background:rgba(0,0,0,.065);opacity:0;transition:opacity .18s, transform .18s}
+  .slider:hover .halo,.slider.drag .halo{opacity:1}
+  .slider:focus-visible .thumb{box-shadow:0 0 0 3px rgba(29,29,31,.18), 0 3px 8px -2px rgba(20,22,28,.22), inset 0 1px 0 #fff}
+  .slider.drag .thumb{transform:scale(1.06)}
+  .slider-scale{display:flex;justify-content:space-between;margin:0 2px;font-size:10.5px;color:var(--ink-4);line-height:14px}
+
+  .seg-wrap{margin-top:10px}
+  .segment{position:relative;height:44px;border-radius:15px;padding:3px;background:linear-gradient(180deg,#F1F3F6,#F9FAFB);border:1px solid #E2E5EA;box-shadow:inset 0 1px 2px rgba(20,22,28,.04)}
+  .seg-thumb{position:absolute;left:3px;top:3px;bottom:3px;width:calc(50% - 3px);border-radius:12px;
+    background:linear-gradient(180deg,#333336,#1D1D1F 55%,#141416);
+    box-shadow:0 4px 10px -4px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.18), 0 1px 2px rgba(0,0,0,.25);
+    transition:transform .32s cubic-bezier(.3,.9,.25,1); pointer-events:none}
+  .seg-btns{position:relative;display:flex;height:100%;z-index:1}
+  .seg-btn{flex:1;font-size:12px;font-weight:600;color:var(--ink-2);opacity:.72;transition:color .25s,opacity .25s;border-radius:12px}
+  .seg-btn.active{color:#fff;opacity:1}
+  .seg-btn:hover:not(.active){opacity:.95;color:var(--ink)}
+  .mode-desc{margin:10px 4px 0;font-size:11px;line-height:1.6;color:var(--ink-4);white-space:pre-line;min-height:34px}
+
+  .shortcuts{margin-top:auto;padding:14px 4px 0;flex:none}
+  .shortcuts .t{font-size:10.5px;font-weight:600;color:var(--ink-3);letter-spacing:.05em}
+  .sc-grid{display:grid;grid-template-columns:auto 1fr;column-gap:10px;row-gap:5px;margin-top:6px;align-items:baseline}
+  .sc-grid .k{font-family:var(--mono);font-size:10.5px;color:var(--ink-2);white-space:nowrap}
+  .sc-grid .d{font-size:10.5px;color:var(--ink-4);line-height:1.35}
+
+  /* ───────────── center column ───────────── */
+  .center{border-left:1px solid var(--hairline);border-right:1px solid var(--hairline);padding:2px 22px 14px;display:flex;flex-direction:column;min-width:0;min-height:0}
+  .modelbar{height:44px;flex:none;display:flex;align-items:center;gap:8px}
+  .btn-model{flex:1;min-width:0;height:40px;border-radius:20px;padding:0 12px 0 14px;
+    background:linear-gradient(180deg,#FFFFFF,#F5F6F8 55%,#EFF1F4);border:1px solid #DFE2E8;
+    display:flex;align-items:center;gap:9px;position:relative;overflow:hidden;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.9), 0 1px 2px rgba(20,22,28,.05), 0 8px 18px -12px rgba(20,22,28,.16);
+    transition:border-color .18s,background .18s,transform .08s}
+  .btn-model::before{content:"";position:absolute;inset:0;border-radius:19px;background:linear-gradient(180deg,rgba(255,255,255,.72),rgba(255,255,255,0) 48%);pointer-events:none}
+  .btn-model:hover{border-color:var(--stroke-hover);background:#fff}
+  .btn-model:active{transform:translateY(.5px);background:#F0F2F5}
+  .btn-model:disabled{opacity:.55;cursor:default}
+  .m-dot{width:7px;height:7px;border-radius:50%;background:var(--ink-4);flex:none;transition:background .25s, box-shadow .25s}
+  .m-dot.loaded{background:var(--green);box-shadow:0 0 0 3px rgba(52,199,89,.16)}
+  .m-dot.loading{background:var(--amber);animation:blink 1s ease-in-out infinite}
+  .btn-model .txt{flex:1;min-width:0;text-align:left;font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .btn-model .txt.ph{color:var(--ink-3)}
+  .kbd{font-family:var(--mono);font-size:9.5px;color:var(--ink-3);background:#F0F1F4;border-radius:6px;padding:2px 5px;letter-spacing:.02em;white-space:nowrap;flex:none}
+  .btn-primary{
+    height:40px;border-radius:20px;padding:0 14px;min-width:90px;flex:none;
+    background:linear-gradient(180deg,#333336,#1D1D1F 55%,#141416);color:#fff;
+    font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    box-shadow:0 6px 14px -6px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.16), 0 1px 2px rgba(0,0,0,.25);
+    transition:background .18s, box-shadow .18s, transform .08s; position:relative; overflow:hidden; white-space:nowrap;
+  }
+  .btn-primary::after{content:"";position:absolute;left:0;right:0;top:0;height:50%;border-radius:20px 20px 40px 40px/20px 20px 14px 14px;
+    background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,0) 100%);pointer-events:none}
+  .btn-primary:hover{background:var(--ink-hover)}
+  .btn-primary:active{background:var(--ink-pressed);transform:translateY(.5px)}
+  .btn-primary:disabled{background:var(--disabled);color:var(--disabled-ink);box-shadow:none;cursor:default;transform:none}
+  .btn-primary:disabled::after{display:none}
+  .btn-glass{
+    height:40px;border-radius:20px;padding:0 14px;min-width:90px;flex:none;
+    background:linear-gradient(180deg,#FFFFFF,#F5F6F8 55%,#EFF1F4);border:1px solid #DFE2E8;color:var(--ink);
+    font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.9), 0 1px 2px rgba(20,22,28,.05);
+    transition:border-color .18s,background .18s,transform .08s; white-space:nowrap;
+  }
+  .btn-glass:hover{border-color:var(--stroke-hover);background:#fff}
+  .btn-glass:active{transform:translateY(.5px);background:#F0F2F5}
+  .btn-glass:disabled{opacity:.45;cursor:default;transform:none}
+  .btn-glass.icon{width:40px;min-width:0;padding:0;border-radius:20px}
+  .btn-glass.sm{height:32px;min-width:0;border-radius:16px;padding:0 8px;font-size:11px}
+  .btn-glass.xs{height:26px;min-width:0;border-radius:13px;padding:0 10px;font-size:10.5px}
+  .btn-glass i,.btn-primary i{display:inline-flex}
+
+  /* preview */
+  .preview{margin-top:10px;height:440px;flex:none;border-radius:26px;border:1px solid var(--stroke);position:relative;overflow:hidden;
+    background:linear-gradient(135deg,#F7F8FA,#EEF0F4);box-shadow:inset 0 1px 0 #fff, 0 14px 30px -24px rgba(20,22,28,.25)}
+  .scene{position:absolute;inset:0;width:100%;height:100%}
+  .scene-wrap{position:absolute;inset:0;animation:sceneIn .6s ease both}
+  @keyframes sceneIn{from{opacity:0;transform:scale(1.015)}to{opacity:1;transform:none}}
+  .scene .beamL{animation:beam 5.5s ease-in-out infinite;transform-origin:1116px 150px}
+  .scene .beamR{animation:beam 5.5s ease-in-out -2.2s infinite;transform-origin:1116px 150px}
+  @keyframes beam{0%,100%{opacity:.42}50%{opacity:.62}}
+  .scene .flame{animation:flame 1.9s ease-in-out infinite;transform-origin:150px 556px}
+  @keyframes flame{0%,100%{transform:scale(1,1)}35%{transform:scale(1.06,.94)}65%{transform:scale(.95,1.07)}}
+  .paused .scene .beamL,.paused .scene .beamR,.paused .scene .flame{animation-play-state:paused}
+  .pv-vignette{position:absolute;inset:0;pointer-events:none;border-radius:25px;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.08), inset 0 -60px 80px -40px rgba(5,7,14,.45)}
+  .chip{position:absolute;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.88);border:1px solid rgba(0,0,0,.075);
+    border-radius:13px;padding:5px 9px;font-size:11px;font-weight:600;color:var(--ink-2);white-space:nowrap;
+    backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);box-shadow:0 2px 8px -2px rgba(10,12,20,.18)}
+  .chip.tl{left:14px;top:14px}
+  .chip.tr{right:14px;top:14px}
+  .chip.bl{left:14px;bottom:14px;background:rgba(255,255,255,.78);font-size:10.5px;border-radius:12px;padding:4px 9px;transition:opacity .3s}
+  .chip .livedot{width:6.5px;height:6.5px;border-radius:50%;background:var(--ink-4);transition:background .25s}
+  .chip .livedot.on{background:var(--green);box-shadow:0 0 0 3px rgba(52,199,89,.22);animation:pulse 1.8s ease-in-out infinite}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 2px rgba(52,199,89,.28)}50%{box-shadow:0 0 0 5px rgba(52,199,89,.05)}}
+  .chips-left{position:absolute;left:14px;top:14px;display:flex;gap:6px}
+  .chips-left .chip{position:static}
+  .paused .chip .livedot.on{animation:none}
+  .paused .scene-wrap{filter:saturate(.55) brightness(.92)}
+  .preview-empty{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:9px;text-align:center;padding:24px}
+  .preview-empty.show{display:flex}
+  .pe-icon{width:62px;height:62px;border-radius:31px;background:#F3F4F7;border:1px solid #E7E9ED;display:flex;align-items:center;justify-content:center;margin-bottom:4px}
+  .pe-title{font-size:15px;font-weight:600;color:var(--ink-2)}
+  .pe-sub{font-size:11.5px;color:var(--ink-3)}
+  .paused-ov{position:absolute;inset:0;background:rgba(255,255,255,.55);backdrop-filter:blur(3px) saturate(1.1);-webkit-backdrop-filter:blur(3px);
+    display:none;align-items:center;justify-content:center;border-radius:25px;z-index:3}
+  .paused .paused-ov{display:flex;animation:fadeIn .22s ease both}
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  .paused-card{background:rgba(255,255,255,.97);border:1px solid #E3E5EA;border-radius:20px;padding:16px 22px;
+    box-shadow:0 24px 48px -22px rgba(16,18,26,.35), inset 0 1px 0 #fff;display:flex;flex-direction:column;align-items:center;gap:6px}
+  .paused-card .pi{width:34px;height:34px;border-radius:17px;background:linear-gradient(180deg,#333336,#141416);display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:2px}
+  .paused-card .pt{font-size:14px;font-weight:600;color:var(--ink)}
+  .paused-card .ps{font-size:11.5px;color:var(--ink-2)}
+
+  /* log card */
+  .logcard{flex:1;min-height:0;margin-top:12px;border-radius:26px;border:1px solid var(--stroke);padding:12px 12px 8px 14px;
+    background:linear-gradient(135deg,rgba(255,255,255,.97),rgba(246,247,249,.92) 52%,rgba(243,245,248,.95));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.9), 0 14px 30px -24px rgba(20,22,28,.22);display:flex;flex-direction:column;min-width:0}
+  .log-head{height:28px;flex:none;display:flex;align-items:center;gap:8px;padding:0 4px}
+  .panel-title{font-family:var(--display);font-size:15px;font-weight:600;letter-spacing:-.005em;color:var(--ink)}
+  .badge{background:#F0F1F4;border-radius:9px;padding:2px 7px;font-size:10.5px;font-weight:600;color:var(--ink-2);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .log-head .clear{margin-left:auto}
+  .log-body{flex:1;min-height:0;margin-top:6px;position:relative}
+  .log-scroll{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 6px 8px 2px;scrollbar-width:thin;scrollbar-color:#D5D8DE transparent}
+  .log-scroll::-webkit-scrollbar{width:6px}
+  .log-scroll::-webkit-scrollbar-thumb{background:#D9DBE0;border-radius:3px}
+  .log-scroll::-webkit-scrollbar-track{background:transparent}
+  .log-card{background:rgba(255,255,255,.74);border:1px solid #ECEEF1;border-radius:16px;padding:10px 12px 9px;margin-bottom:9px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.95), 0 2px 8px -6px rgba(20,22,28,.16);animation:cardIn .32s cubic-bezier(.2,.8,.2,1) both}
+  @keyframes cardIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .lc-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px}
+  .lc-turn{font-size:10.5px;font-weight:600;color:var(--ink-2);font-variant-numeric:tabular-nums}
+  .tier{font-size:10px;font-weight:600;border-radius:7px;padding:1.5px 6px;letter-spacing:.02em;white-space:nowrap}
+  .tier.high{background:#1D1D1F;color:#fff}
+  .tier.medium{background:#E9EAEE;color:#3A3A3E}
+  .tier.low{background:#F2F3F5;color:#6E6E73}
+  .tier.off{background:#E7F6EA;color:#1B7A38}
+  .conf{margin-left:auto;font-size:10.5px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .conf.good{color:#1B7A38}.conf.mid{color:#B26A00}.conf.bad{color:#C9362C}
+  .think{font-size:12.5px;line-height:1.66;color:#242426;padding-left:9px;border-left:2px solid #D9DCE2;margin:1px 0 7px;text-wrap:pretty}
+  .tier-high-card .think{border-left-color:#1D1D1F}
+  .tier-low-card .think{border-left-color:#C9CDD5}
+  .think.off{color:var(--ink-2);font-style:normal;border-left-style:dashed}
+  .mem{display:inline-block;font-size:11.5px;line-height:1.5;color:#4A4A4E;background:#F5F6F8;border:1px solid #ECEEF1;border-radius:10px;padding:5px 9px;margin-bottom:6px;text-wrap:pretty}
+  .mem b{font-weight:600;color:var(--ink-2);margin-right:5px}
+  .act{font-size:11.5px;line-height:1.55;color:#333336;background:#F7F8FA;border:1px solid #EFF1F4;border-radius:10px;padding:5px 9px;text-wrap:pretty;word-break:break-word}
+  .act b{font-weight:600;color:var(--ink-2);margin-right:5px}
+  .lc-foot{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;font-size:10.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+  .log-invalid{background:#FFF8EB;border:1px solid #F3DDB6;border-radius:16px;padding:10px 12px;margin-bottom:9px;animation:cardIn .32s cubic-bezier(.2,.8,.2,1) both;box-shadow:inset 0 1px 0 rgba(255,255,255,.7)}
+  .log-invalid .ti{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:#9A5B00;margin-bottom:4px}
+  .log-invalid .tx{font-size:11.5px;line-height:1.55;color:#7A5418;text-wrap:pretty}
+  .log-invalid .hx{margin-top:6px;font-size:10.5px;color:#A0762E}
+  .log-note{display:flex;align-items:flex-start;gap:7px;padding:5px 4px 7px;font-size:11.5px;line-height:1.5;color:var(--ink-2);animation:cardIn .3s ease both}
+  .log-note .nd{width:6px;height:6px;border-radius:50%;flex:none;margin-top:5px;background:var(--ink-4)}
+  .log-note.success .nd{background:var(--green)}
+  .log-note.warning .nd{background:var(--amber)}
+  .log-note.error .nd{background:var(--red)}
+  .log-note .nt{flex:1;text-wrap:pretty}
+  .log-user{align-self:flex-end;margin:0 0 9px auto;max-width:88%;background:linear-gradient(180deg,#333336,#1D1D1F 60%,#141416);color:#fff;border-radius:16px 16px 5px 16px;padding:8px 12px 9px;
+    box-shadow:0 8px 16px -8px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.14);animation:cardIn .3s cubic-bezier(.2,.8,.2,1) both}
+  .log-user .ul{font-size:10px;font-weight:600;letter-spacing:.04em;color:rgba(255,255,255,.6);margin-bottom:3px}
+  .log-user .ut{font-size:12px;line-height:1.55;color:#fff;text-wrap:pretty}
+  .log-empty{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;pointer-events:none;padding:0 20px}
+  .log-empty.show{display:flex}
+  .log-empty .t1{font-size:13px;font-weight:600;color:var(--ink-2)}
+  .log-empty .t2{font-size:11.5px;color:var(--ink-4);line-height:1.5;max-width:400px}
+  .scroll-bottom{position:absolute;right:10px;bottom:6px;height:28px;border-radius:14px;padding:0 12px;font-size:11px;font-weight:600;color:var(--ink);
+    background:linear-gradient(180deg,#fff,#F2F3F6);border:1px solid #DFE2E8;box-shadow:0 6px 14px -8px rgba(20,22,28,.35);
+    display:none;align-items:center;gap:4px;z-index:2}
+  .scroll-bottom.show{display:inline-flex}
+
+  /* composer */
+  .composer{flex:none;margin-top:12px;border-radius:24px;padding:8px 8px 8px 12px;
+    background:linear-gradient(180deg,rgba(255,255,255,.985),rgba(246,248,251,.96));border:1px solid var(--stroke);
+    box-shadow:inset 0 1px 0 #fff, 0 16px 34px -26px rgba(20,22,28,.3);transition:border-color .2s, box-shadow .2s}
+  .composer:focus-within{border-color:#D3D7DD;box-shadow:inset 0 1px 0 #fff, 0 0 0 3px rgba(29,29,31,.045), 0 16px 34px -26px rgba(20,22,28,.3)}
+  .composer input{width:100%;height:28px;font-size:12.5px;color:var(--ink);caret-color:var(--ink)}
+  .composer input::placeholder{color:#A1A1A6}
+  .composer-row{height:38px;display:flex;align-items:center;margin-top:5px}
+  .ring-host{width:38px;height:38px;position:relative;flex:none;display:flex;align-items:center;justify-content:center}
+  .ring-host svg{position:absolute;inset:0}
+  .ring-text{font-size:9.5px;font-weight:600;color:var(--ink-2);font-variant-numeric:tabular-nums;position:relative}
+  .ctx-detail{font-size:11.5px;font-weight:600;color:var(--ink-2);margin-left:6px;white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+  .ctx-detail.na{font-weight:600}
+  .vdiv{width:1px;height:22px;background:var(--hairline);margin:0 12px;flex:none}
+  .spacer{flex:1}
+  .composer-actions{display:flex;align-items:center;gap:8px}
+  .composer-actions .btn-primary,.composer-actions .btn-glass{height:36px;min-width:86px;padding:0 14px;border-radius:18px;font-size:12.5px}
+  .send{width:38px;height:38px;border-radius:19px;flex:none;margin-left:8px;display:flex;align-items:center;justify-content:center;color:#fff;
+    background:linear-gradient(180deg,#333336,#1D1D1F 55%,#141416);box-shadow:0 6px 14px -6px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.16);
+    transition:background .18s,color .18s,transform .08s,box-shadow .18s}
+  .send:hover{background:var(--ink-hover)}
+  .send:active{transform:translateY(.5px);background:var(--ink-pressed)}
+  .send:disabled{background:var(--disabled);color:var(--ink-4);box-shadow:none;cursor:default;transform:none}
+  .ring-tip{position:absolute;left:0;bottom:48px;width:max-content;max-width:340px;background:rgba(251,252,253,.96);border:1px solid #DFE2E8;border-radius:14px;padding:10px 12px;
+    box-shadow:0 20px 40px -20px rgba(20,22,28,.35), inset 0 1px 0 #fff;font-size:11px;line-height:1.6;color:var(--ink-2);white-space:pre-line;
+    opacity:0;transform:translateY(4px);pointer-events:none;transition:opacity .16s, transform .16s;z-index:30;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+  .ring-host:hover .ring-tip{opacity:1;transform:none;transition-delay:.15s}
+
+  /* ───────────── right prompt panel ───────────── */
+  .right{min-height:0;display:flex}
+  .prompt-card{flex:1;min-width:0;border-top-left-radius:26px;border-bottom-left-radius:26px;border:1px solid var(--stroke);border-right:none;
+    padding:14px 16px;display:flex;flex-direction:column;min-height:0;
+    background:linear-gradient(135deg,rgba(255,255,255,.97),rgba(246,247,249,.92) 52%,rgba(243,245,248,.95));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.9)}
+  .prompt-head{display:flex;align-items:center;gap:8px;flex:none}
+  .autosave{margin-left:auto;display:flex;align-items:center;gap:4px;font-size:10.5px;color:var(--ink-4);transition:color .2s}
+  .autosave.saving{color:#B26A00}
+  .prompt-desc{font-size:11.5px;line-height:18px;color:var(--ink-2);margin-top:8px;flex:none;text-wrap:pretty}
+  .prompt-box{flex:1;min-height:0;margin-top:12px;border-radius:17px;background:rgba(255,255,255,.46);border:1px solid #E7E9ED;padding:10px 8px 8px 12px;
+    display:flex;transition:border-color .2s, box-shadow .2s, background .2s}
+  .prompt-box:focus-within{border-color:#D3D7DD;background:rgba(255,255,255,.82);box-shadow:0 0 0 3px rgba(29,29,31,.04)}
+  .prompt-box textarea{flex:1;width:100%;height:100%;resize:none;font-size:12.8px;font-weight:500;line-height:1.64;color:var(--ink);caret-color:var(--ink);scrollbar-width:thin;scrollbar-color:#D5D8DE transparent;user-select:text}
+  .prompt-box textarea::placeholder{color:#A1A1A6}
+  .prompt-meta{display:flex;align-items:center;justify-content:space-between;margin:8px 2px 0;font-size:10.5px;color:var(--ink-4);flex:none}
+  .presets{flex:none;margin-top:14px}
+  .presets .pt{font-size:11px;font-weight:600;color:var(--ink-2);letter-spacing:.03em}
+  .preset-row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+  .preset-row .btn-glass{height:32px;min-width:0;padding:0 4px;border-radius:16px;font-size:11px;font-weight:600}
+  .presets .ph{font-size:10.5px;line-height:1.5;color:var(--ink-4);margin-top:8px;text-wrap:pretty}
+
+  /* ───────────── flyouts ───────────── */
+  .flyout{position:absolute;z-index:70;padding:16px;border-radius:24px;background:rgba(251,252,253,.93);
+    border:1px solid #DFE2E8;
+    backdrop-filter:blur(36px) saturate(1.8);-webkit-backdrop-filter:blur(36px) saturate(1.8);
+    box-shadow:0 34px 70px -28px rgba(18,20,28,.42), 0 6px 18px -8px rgba(18,20,28,.14), inset 0 1px 0 #fff, 0 0 0 .5px rgba(255,255,255,.6);
+    opacity:0;transform:translateY(-6px) scale(.975);pointer-events:none;transform-origin:50% 0;
+    transition:opacity .15s ease, transform .2s cubic-bezier(.2,.9,.25,1);visibility:hidden}
+  .flyout.open{opacity:1;transform:none;pointer-events:auto;visibility:visible}
+  .fl-head{display:flex;align-items:flex-start;gap:10px}
+  .fl-title{font-family:var(--display);font-size:14px;font-weight:600;color:var(--ink);line-height:1.3}
+  .fl-sub{font-size:11px;color:var(--ink-3);margin-top:2px;line-height:1.4;max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fl-refresh{margin-left:auto;flex:none;width:34px;height:34px;border-radius:17px;background:linear-gradient(180deg,#fff,#F5F6F8 55%,#EFF1F4);border:1px solid #DFE2E8;display:flex;align-items:center;justify-content:center;color:var(--ink-2);
+    box-shadow:inset 0 1px 0 #fff, 0 1px 2px rgba(20,22,28,.05);transition:border-color .15s,background .15s}
+  .fl-refresh:hover{border-color:var(--stroke-hover);color:var(--ink);background:#fff}
+  .fl-status{font-size:11px;line-height:1.5;color:var(--ink-3);margin-top:10px;min-height:16px;text-wrap:pretty}
+  .fl-list{margin-top:8px;max-height:292px;overflow-y:auto;padding:1px 2px 1px 1px;scrollbar-width:thin;scrollbar-color:#D5D8DE transparent}
+  .fl-list::-webkit-scrollbar{width:6px}
+  .fl-list::-webkit-scrollbar-thumb{background:#D9DBE0;border-radius:3px}
+  .row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:7px 9px;border-radius:14px;border:1px solid transparent;margin-bottom:4px;
+    transition:background .14s, border-color .14s, box-shadow .14s; position:relative}
+  .row:hover{background:rgba(240,241,244,.9)}
+  .row.sel{background:rgba(255,255,255,.95);border-color:#E2E5EA;box-shadow:0 1px 3px rgba(20,22,28,.06), inset 0 1px 0 #fff}
+  .row.dim{opacity:.58}
+  .row-ic{width:32px;height:32px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-family:var(--display);font-size:12.5px;font-weight:700;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.22), 0 2px 5px -2px rgba(0,0,0,.35);letter-spacing:-.02em}
+  .row-ic.soft{color:var(--ink);background:linear-gradient(180deg,#F6F7F9,#E9EBEF);border:1px solid #E1E4E9;box-shadow:inset 0 1px 0 #fff}
+  .row-main{flex:1;min-width:0}
+  .row-name{font-size:12.5px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.35}
+  .row-sub{font-size:11px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px;line-height:1.35}
+  .row-meta{font-size:10.5px;color:var(--ink-4);font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.35;margin-top:1px}
+  .row-right{flex:none;display:flex;align-items:center;gap:5px;margin-left:4px}
+  .row-badge{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:600;white-space:nowrap}
+  .row-badge.loaded{color:#1B7A38}
+  .row-badge.loaded::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--green)}
+  .row-badge.selb{color:var(--ink-2)}
+  .row-badge.loading{color:#B26A00}
+  .radio{width:17px;height:17px;border-radius:9px;border:1.5px solid #D3D6DC;background:rgba(255,255,255,.7);display:flex;align-items:center;justify-content:center;color:#fff;flex:none;transition:background .15s,border-color .15s}
+  .row.sel .radio{background:var(--ink);border-color:var(--ink)}
+  .radio svg{opacity:0;transition:opacity .15s}
+  .row.sel .radio svg{opacity:1}
+  .fl-div{height:1px;background:var(--hairline);margin:10px 0 9px}
+  .fl-tip{font-size:10.5px;line-height:1.55;color:var(--ink-4);text-wrap:pretty}
+  .fl-hint{font-size:11.5px;line-height:1.6;color:var(--ink-3);padding:12px 6px;text-align:center;white-space:pre-line}
+
+  /* settings flyout */
+  .set-desc{font-size:11px;line-height:17px;color:var(--ink-3);margin-top:8px;text-wrap:pretty}
+  .prov-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:11px}
+  .prov-row .btn-primary,.prov-row .btn-glass{height:34px;min-width:0;border-radius:17px;padding:0 8px;font-size:12px}
+  .set-group{margin-top:11px}
+  .set-group .lbl{font-size:11px;font-weight:600;color:var(--ink-2);letter-spacing:.03em}
+  .set-field{height:40px;border-radius:13px;margin-top:5px;padding:0 12px;background:linear-gradient(180deg,#F1F3F6,#F9FAFB);border:1px solid #E2E5EA;display:flex;align-items:center;box-shadow:inset 0 1px 2px rgba(20,22,28,.04);transition:border-color .18s,box-shadow .18s,background .18s}
+  .set-field:focus-within{border-color:#C9CDD5;background:#fff;box-shadow:0 0 0 3px rgba(29,29,31,.06)}
+  .set-field input{flex:1;min-width:0;height:38px;font-size:12px;font-weight:400;color:var(--ink)}
+  .set-field input.mono{font-family:var(--mono);font-size:11.5px}
+  .set-field input::placeholder{color:#A1A1A6}
+  .set-field.invalid{border-color:#EFB6AF;box-shadow:0 0 0 3px rgba(255,69,58,.10)}
+  .set-hint{font-size:11px;line-height:1.45;color:var(--ink-4);margin-top:5px;text-wrap:pretty}
+  .set-err{font-size:11px;color:#C9362C;line-height:1.45;margin-top:8px;display:none;text-wrap:pretty}
+  .set-err.show{display:block}
+  .set-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  .set-actions .btn-primary,.set-actions .btn-glass{height:38px;min-width:0;border-radius:19px;padding:0 8px;font-size:12.5px}
+
+  /* toast */
+  .toast{position:absolute;left:50%;top:56px;transform:translate(-50%,-10px);z-index:90;display:flex;align-items:center;gap:8px;max-width:600px;
+    background:rgba(29,29,31,.94);color:#fff;border-radius:19px;padding:9px 16px 9px 14px;font-size:12px;font-weight:600;line-height:1.45;
+    box-shadow:0 20px 40px -16px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.12);
+    backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6);
+    opacity:0;pointer-events:none;transition:opacity .2s ease, transform .24s cubic-bezier(.2,.9,.25,1);text-wrap:pretty}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .toast .td{width:7px;height:7px;border-radius:50%;background:var(--green);flex:none}
+  .toast.warning .td{background:#F5B342}
+  .toast.error .td{background:#FF6961}
+  .toast.info .td{background:#9CC7FF}
+  .toast .tt{max-width:560px}
+
+  .hidden{display:none !important}
+</style>
+</head>
+<body>
+<div class="stage">
+<div class="app" id="app">
+
+  <!-- ══════════ title bar ══════════ -->
+  <header class="titlebar">
+    <div class="brand">
+      <div class="brand-logo">G</div>
+      <div class="brand-name">GameAgent</div>
+      <div class="brand-div"></div>
+      <div class="brand-sub">通用游戏智能体</div>
+    </div>
+    <div class="status-chip" id="statusChip"><span class="dot"></span><span id="statusText">待机</span></div>
+    <div class="caption-btns">
+      <button class="cap" id="capMin" aria-label="最小化" title="最小化">
+        <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1 5h8" stroke="currentColor" stroke-width="1" fill="none"/></svg>
+      </button>
+      <button class="cap" id="capMax" aria-label="最大化" title="最大化">
+        <svg width="10" height="10" viewBox="0 0 10 10"><rect x="1.3" y="1.3" width="7.4" height="7.4" stroke="currentColor" stroke-width="1" fill="none"/></svg>
+      </button>
+      <button class="cap close" id="capClose" aria-label="关闭" title="关闭">
+        <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.2 1.2l7.6 7.6M8.8 1.2l-7.6 7.6" stroke="currentColor" stroke-width="1.1" fill="none"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ══════════ workspace ══════════ -->
+  <main class="workspace">
+
+    <!-- ───────── left ───────── -->
+    <section class="left">
+      <div class="section-label">选择控制的游戏进程</div>
+      <div class="picker-row">
+        <button class="btn-picker" id="procPicker" data-trigger="process" title="选择要让智能体游玩的游戏窗口">
+          <span class="txt" id="procText">选择游戏进程</span>
+          <svg class="chev" width="8" height="5" viewBox="0 0 8 5" fill="none"><path d="M.7.8L4 3.9 7.3.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="btn-icon-44" id="procRefresh" title="刷新窗口列表" aria-label="刷新窗口列表">
+          <svg class="ric" width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M11.6 5.2A5 5 0 1 0 12 8M11.8 1.8v3.6H8.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="hint" id="procHint">未选择窗口</div>
+
+      <div class="section-label" style="margin-top:23px">模型观察的频率</div>
+      <div class="field" id="obsField">
+        <input id="obsInput" value="5" inputmode="decimal" autocomplete="off" spellcheck="false" title="0.5–10 Hz，默认 5 Hz">
+        <span class="suffix">Hz</span>
+      </div>
+      <div class="hint" id="obsHint">0.5–10 Hz · 每 200 毫秒读取一帧 1280×720 画面</div>
+
+      <div class="section-label" style="margin-top:21px">键鼠操作频率</div>
+      <div class="field" id="actField">
+        <input id="actInput" value="30" inputmode="numeric" autocomplete="off" spellcheck="false" title="5–60 Hz，默认 30 Hz">
+        <span class="suffix">Hz</span>
+      </div>
+      <div class="hint" id="actHint">5–60 Hz · 每 33.3 毫秒执行一拍键鼠动作</div>
+
+      <div class="ctx-head">
+        <div class="section-label">模型上下文长度</div>
+        <div class="ctx-bubble" id="ctxBubble">168K</div>
+      </div>
+      <div class="slider" id="ctxSlider" tabindex="0" role="slider" aria-label="上下文长度" aria-valuemin="8" aria-valuemax="256" aria-valuenow="168" title="上下文预算 8K–256K，步进 8K">
+        <div class="track"></div><div class="fill" id="ctxFill"></div>
+        <div class="halo" id="ctxHalo"></div><div class="thumb" id="ctxThumb"></div>
+      </div>
+      <div class="slider-scale"><span>8K</span><span>256K</span></div>
+      <div class="hint" id="ctxHint">上下文占满前优先保留任务、关键记忆与最近思考</div>
+
+      <div class="section-label" style="margin-top:22px">运行模式</div>
+      <div class="seg-wrap">
+        <div class="segment" id="segment">
+          <div class="seg-thumb" id="segThumb"></div>
+          <div class="seg-btns">
+            <button class="seg-btn active" id="modeAdaptive" title="Adaptive Thinking：先思考再行动，按置信度动态分配思考深度">动态思考</button>
+            <button class="seg-btn" id="modeInstant" title="Instant：不思考，直接输出最短动作，延迟最低">瞬时动作</button>
+          </div>
+        </div>
+      </div>
+      <div class="mode-desc" id="modeDesc">先思考再行动 · 动态分配思考深度
+附带 24 秒记忆拼图与长程思考，适合探索与解谜</div>
+
+      <div class="shortcuts">
+        <div class="t">快捷键</div>
+        <div class="sc-grid">
+          <span class="k">Ctrl + L</span><span class="d">打开模型选择</span>
+          <span class="k">Ctrl + Enter</span><span class="d">开始 / 继续（输入框内为发送）</span>
+          <span class="k">Ctrl + Shift + P</span><span class="d">暂停并释放按键</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────── center ───────── -->
+    <section class="center">
+      <div class="modelbar">
+        <button class="btn-model" id="modelPicker" data-trigger="model" title="选择要加载的模型（Ctrl+L）">
+          <span class="m-dot" id="modelDot"></span>
+          <span class="txt" id="modelText">选择要加载的模型</span>
+          <span class="kbd">Ctrl L</span>
+          <svg width="8" height="5" viewBox="0 0 8 5" fill="none" style="flex:none;color:var(--ink-3)"><path d="M.7.8L4 3.9 7.3.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="btn-primary" id="loadBtn" title="加载所选模型到显存（Ollama）或校验远端接口（OpenAI 兼容）">
+          <span class="bi" id="loadIcon"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1v7.2M2.6 5.4L6 8.8l3.4-3.4M1.4 10.6h9.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <span id="loadText">加载模型</span>
+        </button>
+        <button class="btn-glass" id="unloadBtn" title="卸载模型并释放显存（运行中会先安全停止会话）">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 3.2h8M4.6 3.2V1.8h2.8v1.4M3.2 3.2l.6 7h4.4l.6-7M5 5.2v3M7 5.2v3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>卸载模型</span>
+        </button>
+        <button class="btn-glass icon" id="settingsBtn" data-trigger="settings" title="模型服务设置（Ollama / OpenAI 兼容）" aria-label="模型服务设置">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M2.2 4.6h5.1M10.7 4.6h3.1M2.2 11.4h2.1M7.7 11.4h6.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="9" cy="4.6" r="1.7" stroke="currentColor" stroke-width="1.4"/><circle cx="6" cy="11.4" r="1.7" stroke="currentColor" stroke-width="1.4"/></svg>
+        </button>
+      </div>
+
+      <!-- preview -->
+      <div class="preview" id="previewHost">
+        <div class="scene-wrap" id="sceneWrap"></div>
+        <div class="pv-vignette" id="pvVignette"></div>
+        <div class="chips-left">
+          <div class="chip"><span class="livedot on" id="liveDot"></span><span id="liveText">实时</span></div>
+          <div class="chip">1280 × 720</div>
+          <div class="chip" id="pvRate">5 Hz</div>
+        </div>
+        <div class="chip tr" id="pvMode">动态思考 · Adaptive</div>
+        <div class="chip bl" id="pvCaption">最新画面 · 第 20 轮 · 刚刚</div>
+        <div class="preview-empty" id="previewEmpty">
+          <div class="pe-icon"><svg width="28" height="22" viewBox="0 0 28 22" fill="none"><rect x="1" y="1" width="26" height="20" rx="5" stroke="#8E8E93" stroke-width="1.6"/><path d="M11 7.4l7.2 3.8-7.2 3.8z" fill="#8E8E93"/></svg></div>
+          <div class="pe-title" id="peTitle">选择游戏窗口后开始观察</div>
+          <div class="pe-sub" id="peSub">画面会以 1280×720 · 5 Hz 送入模型</div>
+        </div>
+        <div class="paused-ov">
+          <div class="paused-card">
+            <div class="pi"><svg width="11" height="12" viewBox="0 0 11 12" fill="currentColor"><rect x="1.2" y="1" width="3" height="10" rx="1"/><rect x="6.8" y="1" width="3" height="10" rx="1"/></svg></div>
+            <div class="pt" id="pausedTitle">已暂停</div>
+            <div class="ps" id="pausedSub">键鼠已全部释放，画面采集已停止</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- thinking log -->
+      <div class="logcard">
+        <div class="log-head">
+          <div class="panel-title">思考与操作</div>
+          <div class="badge" id="turnBadge">20 轮</div>
+          <button class="btn-glass xs clear" id="clearBtn" title="清空最近 24 秒画面、历史思考与日志（运行中不可用）">清空记忆</button>
+        </div>
+        <div class="log-body">
+          <div class="log-scroll" id="logScroll">
+            <div id="logList"></div>
+          </div>
+          <div class="log-empty" id="logEmpty">
+            <div class="t1">模型思考与操作日志会出现在这里</div>
+            <div class="t2">加载模型并开始后，每轮规划、置信度、思考预算与动作都会实时显示</div>
+          </div>
+          <button class="scroll-bottom" id="scrollBottomBtn">↓ 回到底部</button>
+        </div>
+      </div>
+
+      <!-- composer -->
+      <div class="composer">
+        <input id="composerInput" type="text" placeholder="发送信息给模型（补充目标或纠偏；Enter 发送）" autocomplete="off" spellcheck="false" title="运行中发送会自动暂停并把指令交给模型；发送后自动恢复">
+        <div class="composer-row">
+          <div class="ring-host" id="ringHost">
+            <svg width="38" height="38" viewBox="0 0 38 38">
+              <circle cx="19" cy="19" r="15.4" fill="none" stroke="#E6E7EB" stroke-width="2.8"/>
+              <circle id="ringArc" cx="19" cy="19" r="15.4" fill="none" stroke="#1D1D1F" stroke-width="2.8" stroke-linecap="round"
+                      stroke-dasharray="96.76" stroke-dashoffset="96.76" transform="rotate(-90 19 19)" style="transition:stroke-dashoffset .5s cubic-bezier(.2,.8,.2,1), stroke .3s"/>
+            </svg>
+            <span class="ring-text" id="ringText">—</span>
+            <div class="ring-tip" id="ringTip"></div>
+          </div>
+          <span class="ctx-detail na" id="ctxDetail">N/A</span>
+          <span class="vdiv"></span>
+          <span class="spacer"></span>
+          <div class="composer-actions">
+            <button class="btn-primary" id="startBtn" title="开始 / 继续（Ctrl+Enter）">
+              <svg width="11" height="12" viewBox="0 0 11 12" fill="currentColor"><path d="M1.5 1.2l8.6 4.8-8.6 4.8z"/></svg>
+              <span id="startText">开始</span>
+            </button>
+            <button class="btn-glass" id="pauseBtn" title="暂停并释放全部按键（Ctrl+Shift+P）">
+              <svg width="10" height="12" viewBox="0 0 10 12" fill="currentColor"><rect x="1" y="1" width="2.8" height="10" rx=".9"/><rect x="6.2" y="1" width="2.8" height="10" rx=".9"/></svg>
+              <span>暂停</span>
+            </button>
+          </div>
+          <button class="send" id="sendBtn" disabled title="发送给模型（Enter）" aria-label="发送">
+            <svg width="15" height="16" viewBox="0 0 16 18" fill="none"><path d="M8 16.2V2.2M3 7.2L8 2.2l5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────── right ───────── -->
+    <section class="right">
+      <div class="prompt-card">
+        <div class="prompt-head">
+          <div class="panel-title">提示词</div>
+          <div class="badge">任务目标</div>
+          <div class="autosave" id="autosave"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M1.6 6.4l2.8 2.8 6-6.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="autosaveText">自动保存</span></div>
+        </div>
+        <div class="prompt-desc">告诉模型玩什么、目标是什么、有哪些限制。它会在每一轮思考中优先遵守。</div>
+        <div class="prompt-box">
+          <textarea id="promptInput" spellcheck="false" placeholder="输入给模型的游戏提示词…" title="提示词会自动保存到本机"></textarea>
+        </div>
+        <div class="prompt-meta">
+          <span id="promptCount">0 字</span>
+          <span>动作协议自动注入</span>
+        </div>
+        <div class="presets">
+          <div class="pt">追加场景策略</div>
+          <div class="preset-row">
+            <button class="btn-glass" data-preset="explore" title="把探索解谜策略追加到当前提示词">探索解谜</button>
+            <button class="btn-glass" data-preset="combat" title="把动作战斗策略追加到当前提示词">动作战斗</button>
+            <button class="btn-glass" data-preset="drive" title="把竞速驾驶策略追加到当前提示词">竞速驾驶</button>
+          </div>
+          <div class="ph">点击会把对应策略追加到提示词末尾，不会覆盖你已写的内容。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════ flyouts ══════════ -->
+    <div class="flyout" id="flyProcess" style="width:370px" role="dialog" aria-label="选择游戏窗口">
+      <div class="fl-head">
+        <div>
+          <div class="fl-title">选择游戏窗口</div>
+          <div class="fl-sub">只列出可见、未最小化且有标题的桌面窗口</div>
+        </div>
+        <button class="fl-refresh" id="flProcRefresh" title="刷新窗口列表" aria-label="刷新窗口列表">
+          <svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M11.6 5.2A5 5 0 1 0 12 8M11.8 1.8v3.6H8.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="fl-list" id="procList" style="max-height:308px"></div>
+    </div>
+
+    <div class="flyout" id="flyModel" style="width:406px" role="dialog" aria-label="选择要加载的模型">
+      <div class="fl-head">
+        <div style="min-width:0">
+          <div class="fl-title">选择要加载的模型</div>
+          <div class="fl-sub" id="flModelEndpoint">Ollama 本地 · http://127.0.0.1:11434/v1/chat/completions</div>
+        </div>
+        <button class="fl-refresh" id="flModelRefresh" title="刷新模型列表（Ctrl+L）" aria-label="刷新模型列表">
+          <svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M11.6 5.2A5 5 0 1 0 12 8M11.8 1.8v3.6H8.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="fl-status" id="flModelStatus">发现 5 个模型 · 点击选择，再点上方「加载模型」载入</div>
+      <div class="fl-list" id="modelList"></div>
+      <div class="fl-div"></div>
+      <div class="fl-tip" id="flModelTip">提示：先在终端执行 ollama pull qwen2.5vl:7b 等命令拉取视觉模型；加载后会驻留显存约 30 分钟，卸载按钮可立即释放。</div>
+    </div>
+
+    <div class="flyout" id="flySettings" style="width:424px" role="dialog" aria-label="模型服务设置">
+      <div class="fl-title">模型服务设置</div>
+      <div class="set-desc">Ollama 支持真正加载/卸载模型并管理显存；OpenAI 兼容接口适用于 vLLM、LM Studio、llama.cpp server 或云端 API。</div>
+      <div class="prov-row">
+        <button class="btn-primary" id="setOllama">Ollama 本地</button>
+        <button class="btn-glass" id="setOpenai">OpenAI 兼容</button>
+      </div>
+      <div class="set-group">
+        <div class="lbl">服务地址</div>
+        <div class="set-field" id="setUrlField"><input class="mono" id="setUrl" placeholder="http://127.0.0.1:11434" autocomplete="off" spellcheck="false"></div>
+        <div class="set-hint" id="setUrlHint">例如 http://127.0.0.1:11434；可只填根地址，程序会自动补全 /v1。</div>
+      </div>
+      <div class="set-group">
+        <div class="lbl">API Key（可选）</div>
+        <div class="set-field"><input id="setKey" placeholder="本地服务通常留空；仅保存在本机 settings.json" autocomplete="off" spellcheck="false"></div>
+      </div>
+      <div class="set-group">
+        <div class="lbl">附加请求参数（可选 JSON）</div>
+        <div class="set-field" id="setExtraField"><input class="mono" id="setExtra" placeholder='例：{"chat_template_kwargs":{"enable_thinking":"__THINK__"}}' autocomplete="off" spellcheck="false"></div>
+        <div class="set-hint">会合并进对话请求体。占位符 __THINK__ 在动态思考时为 true、瞬时动作为 false；很适合 vLLM 上的 Qwen3-VL 等模型。</div>
+      </div>
+      <div class="set-err" id="setErr"></div>
+      <div class="set-actions">
+        <button class="btn-glass" id="setCancel">取消</button>
+        <button class="btn-primary" id="setSave">保存并刷新模型</button>
+      </div>
+    </div>
+  </main>
+
+  <div class="toast" id="toast"><span class="td" id="toastDot"></span><span class="tt" id="toastText"></span></div>
+</div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════════════
+   GameAgent 高保真交互原型 — 纯前端演示逻辑（无后端，数据为演示用）
+   ═══════════════════════════════════════════════════════════════════════ */
+(() => {
+'use strict';
+const $ = (id) => document.getElementById(id);
+const app = $('app');
+
+/* ───────────── 演示数据 ───────────── */
+const MODELS = [
+  { id:'qwen3-vl:8b', family:'Qwen3-VL', params:'8.2B', quant:'Q4_K_M', size:'5.6 GB', vram:'5.9 GB VRAM', letter:'Q', tint:'linear-gradient(180deg,#3a3f5c,#1d2033)' },
+  { id:'qwen2.5vl:7b', family:'Qwen2.5-VL', params:'7.6B', quant:'Q4_K_M', size:'6.0 GB', vram:'6.8 GB VRAM', letter:'Q', tint:'linear-gradient(180deg,#4a342c,#241713)' },
+  { id:'llama3.2-vision:11b', family:'Llama 3.2 Vision', params:'10.7B', quant:'Q4_K_M', size:'7.9 GB', vram:'8.6 GB VRAM', letter:'L', tint:'linear-gradient(180deg,#2f4a43,#14231f)' },
+  { id:'gemma3:12b', family:'Gemma 3', params:'12.2B', quant:'Q4_K_M', size:'8.1 GB', vram:'8.9 GB VRAM', letter:'G', tint:'linear-gradient(180deg,#4b3f6e,#221b38)' },
+  { id:'minicpm-v:8b', family:'MiniCPM-V', params:'8.0B', quant:'Q4_0', size:'5.5 GB', vram:'5.1 GB VRAM', letter:'M', tint:'linear-gradient(180deg,#3d3f46,#1c1d21)' },
+];
+const PROCS = [
+  { exe:'Beaconfall.exe', title:'遗落灯塔 Beaconfall', w:2560, h:1440, pid:4820, letter:'B', tint:'linear-gradient(180deg,#2b3c58,#131c2c)' },
+  { exe:'EldenRing.exe', title:'ELDEN RING', w:1920, h:1080, pid:9124, letter:'E', tint:'linear-gradient(180deg,#4a3b26,#221a10)' },
+  { exe:'ForzaHorizon5.exe', title:'Forza Horizon 5', w:2560, h:1440, pid:7736, letter:'F', tint:'linear-gradient(180deg,#27445c,#12202d)' },
+  { exe:'Cyberpunk2077.exe', title:'Cyberpunk 2077', w:1920, h:1080, pid:12068, letter:'C', tint:'linear-gradient(180deg,#57402a,#241708)' },
+  { exe:'Hades2.exe', title:'Hades II', w:2560, h:1440, pid:6452, letter:'H', tint:'linear-gradient(180deg,#4a2b40,#22101c)' },
+];
+const DEFAULT_PROMPT =
+`你正在直接游玩《遗落灯塔》（Beaconfall）。请先看画面与 HUD，确认角色状态、位置和当前目标，再决定下一步操作。
+
+当前目标：击败两名封印守卫，登上灯塔顶层并点亮信标（限时 10 分钟）。
+限制：生命值低于 30% 时优先撤离并喝药水；看到可交互物体先靠近再按 E；不要进设置菜单。`;
+const PRESETS = {
+  explore: '探索解谜：先环顾四周记下地标，再沿着可交互提示推进；遇到岔路优先选择有光源或可攀爬标记的方向。',
+  combat: '动作战斗：保持中距离观察敌人起手，优先闪避再反击；被包围时先拉开距离，不要贪刀。',
+  drive: '竞速驾驶：过弯前提前松油门并切内线，出弯再全油门；注意小地图上的路书和检查点。',
+};
+const PRESET_NAMES = { explore:'探索解谜', combat:'动作战斗', drive:'竞速驾驶' };
+
+/* 静态演示日志（时间顺序，旧的在前） */
+const SEED_LOG = [
+  { type:'note', level:'success', text:'模型 qwen3-vl:8b 已就绪：模型已加载到显存（约 5.9 GB VRAM，keep_alive=30m）。' },
+  { type:'thought', turn:16, tier:'medium', conf:0.83, budget:384, lat:2.6, think:'灯塔正门被铁栅栏挡住，旁边有一架坏掉的升降机。先解决平台上的守卫，拿到钥匙再回来。', memory:'灯塔正门被铁栅栏挡住，钥匙在下方平台守卫身上。', actions:'鼠标 (+320, −60) · 220ms → W 按下 → W 松开' },
+  { type:'invalid', title:'输出无效 · 第 17 轮', text:'actions 第 3 步使用了不支持的键名 "MouseLeft"。支持的键：A–Z、0–9、Space、Enter、Esc、Tab、Shift、Ctrl、Alt、方向键、F1–F12。', hint:'已自动重试，并把思考预算临时提升到「深度」。' },
+  { type:'thought', turn:17, tier:'high', conf:0.58, budget:896, lat:4.6, think:'守卫举盾时会正面格挡，上一轮的正面攻击完全没有造成伤害。不能再硬拼：先向后闪避拉开距离，再绕到右侧攻击他的背部。注意耐力条只剩三分之一。', memory:'守卫正面有盾，需要绕到右侧攻击背部。', actions:'S 按下 → Shift 轻按 80ms → 鼠标 (+180, +40) · 200ms → 鼠标左键 轻按 120ms → S 松开' },
+  { type:'thought', turn:18, tier:'medium', conf:0.74, budget:384, lat:3.1, think:'绕后成功，守卫的硬直大约还有两秒。继续压上，打出第三段连击后立刻后撤，避免被反击。', memory:'绕后攻击有效，守卫进入硬直；灯塔钥匙就在他腰间。', actions:'W 按下 → 鼠标 (−60, −20) · 120ms → 鼠标左键 轻按 100ms → 鼠标左键 轻按 100ms → W 松开' },
+  { type:'thought', turn:19, tier:'low', conf:0.88, budget:160, lat:1.8, think:'守卫倒下，钥匙掉落。先拾取钥匙，再回到灯塔正门。', memory:'已击败守卫并拿到灯塔钥匙，正在返回正门。', actions:'E 轻按 60ms → 鼠标 (−240, +140) · 180ms → W 按下 → W 松开' },
+  { type:'thought', turn:20, tier:'high', conf:0.62, budget:896, lat:4.2, think:'门锁已经打开，但上层的封印守卫还有一只。先别急着上楼——生命值只有 42%，把药水准备好，再沿左侧楼梯上去偷袭。', memory:'正门已打开，上层还有一只封印守卫；生命值 42%，先准备药水。', actions:'鼠标 (+40, −30) · 120ms → R 轻按 80ms → W 按下 → W 松开' },
+];
+const ADAPTIVE_POOL = [
+  { tier:'medium', conf:0.80, budget:384, lat:2.7, think:'楼梯口没有守卫，但上方传来锁链声。保持蹲伏沿左侧上去，先看清顶层布局再动手。', memory:'正在沿左侧楼梯上楼，顶层有锁链声，保持隐蔽。', actions:'Ctrl 轻按 60ms → W 按下 → 鼠标 (−70, −90) · 160ms → W 松开' },
+  { tier:'high', conf:0.55, budget:896, lat:4.4, think:'封印守卫背对着信标，身上连着两道锁链。直接攻击信标可能触发陷阱——先切断右侧的锁链，再处理守卫。', memory:'信标被两道锁链封印，先切断右侧锁链，再对付守卫。', actions:'鼠标 (+110, 0) · 90ms → 鼠标左键 轻按 90ms → 鼠标左键 轻按 90ms → Shift 轻按 70ms → 鼠标 (−140, +30) · 140ms' },
+  { tier:'low', conf:0.86, budget:160, lat:1.9, think:'锁链断了，守卫失去护盾。趁硬直绕到信标旁，准备按 E。', memory:'右侧锁链已断，守卫护盾消失并进入硬直。', actions:'W 按下 → 鼠标 (+150, −20) · 150ms → W 松开 → E 轻按 60ms' },
+  { tier:'medium', conf:0.78, budget:384, lat:2.9, think:'守卫的横扫范围很大，但收招很慢。先退到柱子后面等它第一击落空，再从侧面反击两次。', memory:'守卫横扫收招慢，正在借助柱子卡位反击。', actions:'S 按下 → S 松开 → 鼠标 (−90, +40) · 130ms → 鼠标左键 轻按 100ms → 鼠标左键 轻按 100ms' },
+];
+const INSTANT_POOL = [
+  { tier:'off', conf:0.70, budget:0, lat:0.52, think:'', memory:'侧闪反击', actions:'Shift 轻按 60ms → 鼠标 (−120, 0) · 90ms → 鼠标左键 轻按 90ms' },
+  { tier:'off', conf:0.66, budget:0, lat:0.48, think:'', memory:'敌在右，格挡', actions:'鼠标 (+140, −10) · 80ms → 鼠标右键 轻按 80ms → 鼠标左键 轻按 90ms' },
+  { tier:'off', conf:0.72, budget:0, lat:0.61, think:'', memory:'拉开距离', actions:'S 按下 → Shift 轻按 70ms → S 松开 → R 轻按 70ms' },
+  { tier:'off', conf:0.64, budget:0, lat:0.45, think:'', memory:'补刀', actions:'W 按下 → W 松开 → 鼠标左键 轻按 90ms → 鼠标左键 轻按 90ms' },
+];
+
+/* ───────────── 状态 ───────────── */
+const state = {
+  running: true, paused: false, autoPaused: false, starting: false,
+  mode: 'adaptive',
+  observeHz: 5, actionHz: 30, contextK: 168,
+  selModel: 'qwen3-vl:8b', loadedModel: 'qwen3-vl:8b', loadingModel: null, loading: false, unloading: false,
+  selProc: PROCS[0],
+  turn: 20,
+  hadSession: true,
+  provider: 'ollama',
+  baseUrl: { ollama: 'http://127.0.0.1:11434', openai: 'http://127.0.0.1:8000' },
+  apiKey: '', extraBody: '',
+  usage: null, // { usedK, systemK, taskK, visionK, memoryK, outK }
+  simTimer: null, simPoolIndex: 0, sendResumeTimer: null, saveTimer: null, toastTimer: null,
+  flyout: null, procRefreshing: false, procListLoaded: false, modelRefreshing: false,
+};
+
+/* ───────────── 小工具 ───────────── */
+function fmtHz(v){ return (Math.round(v*10)/10).toString(); }
+function fmtK(k, digits=1){ return k < 1 ? (k*1000).toFixed(0) : k.toFixed(digits) + 'K'; }
+function round1(v){ return Math.round(v*10)/10; }
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function toast(text, level='success', ms=3200){
+  const t = $('toast');
+  t.className = 'toast show ' + level;
+  $('toastText').textContent = text;
+  clearTimeout(state.toastTimer);
+  state.toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+/* ───────────── 预览场景（SVG） ───────────── */
+function sceneSVG(){
+  const stars = [[70,52,1.6,.8],[150,96,1.1,.6],[232,38,1.4,.7],[318,78,1,.5],[390,30,1.6,.75],[452,110,1.1,.55],[534,58,1.3,.7],[608,124,1,.45],[676,44,1.5,.7],[742,96,1,.5],[806,30,1.3,.65],[864,88,1.1,.55],[1010,40,1.4,.7],[1088,78,1,.5],[1160,32,1.5,.75],[1228,104,1.1,.6],[96,150,1,.4],[560,166,1,.4],[392,160,.9,.35],[704,176,1,.4],[840,186,.9,.35],[190,196,.9,.35],[1210,168,1,.4]];
+  const starSvg = stars.map(([x,y,r,o]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" opacity="${o}"/>`).join('');
+  const glints = [];
+  for (let i=0;i<9;i++){ glints.push(`<rect x="${110+i*24}" y="${470+i*11}" width="${150-i*12}" height="${2.2}" rx="1.1" fill="#FFB87A" opacity="${(0.30-i*0.028).toFixed(2)}"/>`); }
+  for (let i=0;i<8;i++){ glints.push(`<rect x="${838-i*9}" y="${472+i*12}" width="${158+i*16}" height="${2.4}" rx="1.2" fill="#FFE6B5" opacity="${(0.38-i*0.04).toFixed(2)}"/>`); }
+  for (let i=0;i<6;i++){ glints.push(`<rect x="${1010+i*14}" y="${488+i*15}" width="${110-i*10}" height="${2}" rx="1" fill="#E3C6A8" opacity="${(0.16-i*0.022).toFixed(2)}"/>`); }
+  return `
+<svg class="scene" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#080e22"/><stop offset=".34" stop-color="#182650"/><stop offset=".6" stop-color="#4b376e"/><stop offset=".8" stop-color="#c0625a"/><stop offset="1" stop-color="#f2a76b"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6a4a6c"/><stop offset=".18" stop-color="#38305f"/><stop offset=".5" stop-color="#172450"/><stop offset="1" stop-color="#070d1c"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFF0BE" stop-opacity=".62"/><stop offset=".5" stop-color="#FFD77A" stop-opacity=".18"/><stop offset="1" stop-color="#FFD77A" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="lampGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#FFF7D6" stop-opacity=".95"/><stop offset=".3" stop-color="#FFD77A" stop-opacity=".5"/><stop offset="1" stop-color="#FFD77A" stop-opacity="0"/></radialGradient>
+    <radialGradient id="fireGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#FFC070" stop-opacity=".9"/><stop offset=".45" stop-color="#FF8A3C" stop-opacity=".3"/><stop offset="1" stop-color="#FF8A3C" stop-opacity="0"/></radialGradient>
+    <radialGradient id="moonGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#FFF4D6" stop-opacity=".7"/><stop offset=".38" stop-color="#FFE8B0" stop-opacity=".22"/><stop offset="1" stop-color="#FFE8B0" stop-opacity="0"/></radialGradient>
+    <linearGradient id="cliff" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#242636"/><stop offset="1" stop-color="#090a11"/></linearGradient>
+    <linearGradient id="rock" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#343650"/><stop offset=".5" stop-color="#1a1c2b"/><stop offset="1" stop-color="#0b0c13"/></linearGradient>
+    <linearGradient id="tower" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1b1d2b"/><stop offset=".55" stop-color="#2c2f44"/><stop offset="1" stop-color="#151725"/></linearGradient>
+    <linearGradient id="lampGlass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF6D8"/><stop offset="1" stop-color="#FFC65C"/></linearGradient>
+    <filter id="soft" x="-30%" y="-40%" width="160%" height="180%"><feGaussianBlur stdDeviation="14"/></filter>
+    <filter id="soft2" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.2"/></filter>
+    <radialGradient id="vig" cx=".5" cy=".46" r=".76"><stop offset=".52" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#03040A" stop-opacity=".6"/></radialGradient>
+  </defs>
+
+  <rect width="1280" height="720" fill="url(#sky)"/>
+  ${starSvg}
+  <circle cx="930" cy="152" r="170" fill="url(#moonGlow)"/>
+  <circle cx="930" cy="152" r="44" fill="#FFF2D2"/>
+  <circle cx="914" cy="142" r="7" fill="#F1DDB4" opacity=".55"/><circle cx="944" cy="166" r="10" fill="#F1DDB4" opacity=".4"/><circle cx="948" cy="134" r="4" fill="#F1DDB4" opacity=".45"/>
+
+  <g filter="url(#soft)" opacity=".62">
+    <ellipse cx="290" cy="250" rx="250" ry="22" fill="#54457f"/>
+    <ellipse cx="760" cy="316" rx="330" ry="20" fill="#8d5478"/>
+    <ellipse cx="1060" cy="372" rx="240" ry="16" fill="#E08A63" opacity=".7"/>
+    <ellipse cx="180" cy="330" rx="200" ry="14" fill="#c0625a" opacity=".45"/>
+  </g>
+  <g stroke="#0b0f1f" stroke-width="2.6" fill="none" stroke-linecap="round" opacity=".78">
+    <path d="M512 214 q10 -9 20 0 q10 -9 20 0"/><path d="M584 244 q8 -7 16 0 q8 -7 16 0"/><path d="M466 252 q6 -5 12 0 q6 -5 12 0"/><path d="M646 196 q7 -6 14 0 q7 -6 14 0"/>
+  </g>
+
+  <!-- far mountains -->
+  <path d="M0 436 L110 368 L235 404 L356 332 L468 396 L640 352 L780 412 L900 372 L1040 418 L1142 380 L1280 428 L1280 480 L0 480 Z" fill="#2b2d5a" opacity=".88"/>
+  <path d="M0 452 L165 408 L330 442 L520 400 L702 448 L882 422 L1080 452 L1280 432 L1280 484 L0 484 Z" fill="#191b3a"/>
+
+  <!-- sea -->
+  <rect x="0" y="462" width="1280" height="258" fill="url(#sea)"/>
+  <rect x="0" y="462" width="1280" height="3" fill="#FFC58A" opacity=".55"/>
+  ${glints.join('')}
+
+  <!-- lighthouse island -->
+  <g>
+    <path d="M986 720 L972 642 Q964 578 1002 548 Q1030 524 1070 518 L1106 508 Q1150 498 1190 508 Q1236 504 1280 522 L1280 720 Z" fill="url(#rock)"/>
+    <path d="M972 642 Q1000 618 1036 622 Q1072 600 1110 612 Q1160 592 1204 610 Q1244 600 1280 612 L1280 640 L972 650 Z" fill="#0d0f19" opacity=".55"/>
+    <!-- stairs -->
+    <g fill="#141624">
+      <rect x="1010" y="640" width="86" height="9" rx="2"/><rect x="1024" y="624" width="72" height="9" rx="2"/><rect x="1040" y="608" width="58" height="9" rx="2"/><rect x="1054" y="592" width="46" height="9" rx="2"/><rect x="1066" y="576" width="36" height="9" rx="2"/><rect x="1076" y="560" width="28" height="9" rx="2"/><rect x="1086" y="545" width="22" height="9" rx="2"/>
+    </g>
+    <!-- tower -->
+    <path d="M1074 540 L1092 208 L1150 208 L1168 540 Z" fill="url(#tower)"/>
+    <path d="M1081 428 L1092 330 L1150 330 L1161 428 Z" fill="#5a2320" opacity=".85"/>
+    <path d="M1086 388 L1092 330 L1150 330 L1156 388 Z" fill="#b8a394" opacity=".12"/>
+    <path d="M1094 208 L1092 330 M1148 208 L1150 330" stroke="#0e101a" stroke-width="2" opacity=".7"/>
+    <!-- lit windows -->
+    <rect x="1112" y="282" width="16" height="26" rx="3" fill="#FFD27A"/><rect x="1114" y="308" width="12" height="4" fill="#FFD27A" opacity=".4"/>
+    <rect x="1110" y="344" width="12" height="18" rx="3" fill="#FFD27A" opacity=".72"/>
+    <rect x="1115" y="456" width="14" height="20" rx="3" fill="#FFD27A" opacity=".62"/>
+    <!-- door -->
+    <path d="M1104 540 L1104 498 Q1118 480 1132 498 L1132 540 Z" fill="#FFC463"/>
+    <path d="M1104 540 L1104 498 Q1118 480 1132 498 L1132 540 Z" fill="none" stroke="#0f111c" stroke-width="3" opacity=".6"/>
+    <!-- gallery -->
+    <rect x="1072" y="192" width="96" height="16" rx="4" fill="#10121d"/>
+    <rect x="1078" y="186" width="84" height="6" rx="3" fill="#1a1c2b"/>
+    <!-- lamp room -->
+    <rect x="1092" y="136" width="58" height="56" rx="5" fill="#12141f"/>
+    <rect x="1102" y="146" width="38" height="38" rx="5" fill="url(#lampGlass)"/>
+    <rect x="1102" y="146" width="38" height="38" rx="5" fill="none" stroke="#12141f" stroke-width="3"/>
+    <path d="M1086 136 L1121 102 L1156 136 Z" fill="#181a27"/>
+    <path d="M1086 136 L1121 102 L1156 136" fill="none" stroke="#34374d" stroke-width="2" opacity=".6"/>
+    <rect x="1119" y="80" width="3.5" height="24" fill="#181a27"/>
+    <path d="M1120.5 84 L1142 88 L1120.5 93 Z" fill="#181a27"/>
+    <!-- light beams -->
+    <g style="mix-blend-mode:screen">
+      <polygon class="beamL" points="1120,154 150,32 150,318" fill="url(#beam)" opacity=".5"/>
+      <polygon class="beamR" points="1120,154 1280,84 1280,286" fill="url(#beam)" opacity=".38"/>
+    </g>
+    <circle cx="1120" cy="164" r="120" fill="url(#lampGlow)"/>
+  </g>
+
+  <!-- left foreground cliff -->
+  <g>
+    <path d="M0 720 L0 566 Q56 524 146 524 Q222 502 298 508 Q362 514 404 542 Q452 562 474 604 L500 720 Z" fill="url(#cliff)"/>
+    <path d="M0 566 Q56 524 146 524 Q222 502 298 508" fill="none" stroke="#5b5f7e" stroke-width="2.4" opacity=".35"/>
+    <g stroke="#181b28" stroke-width="2.2" stroke-linecap="round" fill="none" opacity=".9">
+      <path d="M54 554 q6 -18 10 -24 M54 554 q-4 -12 -12 -16"/><path d="M226 518 q6 -16 10 -22 M226 518 q-4 -10 -10 -14"/><path d="M372 536 q6 -14 10 -20 M372 536 q-4 -10 -12 -12"/><path d="M110 534 q5 -12 8 -16"/>
+    </g>
+    <!-- campfire -->
+    <ellipse cx="150" cy="552" rx="150" ry="96" fill="url(#fireGlow)"/>
+    <g class="flame">
+      <path d="M140 566 Q136 540 150 522 Q152 542 162 534 Q170 552 160 566 Z" fill="#FF8B3D"/>
+      <path d="M148 566 Q146 548 154 534 Q160 548 158 566 Z" fill="#FFD27A"/>
+    </g>
+    <path d="M128 570 L172 562 M132 564 L170 572" stroke="#1a140f" stroke-width="5" stroke-linecap="round"/>
+    <ellipse cx="150" cy="570" rx="24" ry="5" fill="#0a0a10" opacity=".7"/>
+    <!-- character silhouette -->
+    <g>
+      <ellipse cx="306" cy="512" rx="48" ry="9" fill="#05060b" opacity=".65"/>
+      <!-- sword on back -->
+      <path d="M284 400 L338 476" stroke="#9aa0b8" stroke-width="5" stroke-linecap="round"/>
+      <path d="M282 394 L292 392 L296 404 L286 406 Z" fill="#c9a25c"/>
+      <!-- cloak -->
+      <path d="M286 418 Q304 396 328 402 Q340 442 348 512 L300 514 Q284 480 286 418 Z" fill="#0c0e18"/>
+      <path d="M328 402 Q340 442 348 512" fill="none" stroke="#ffb87a" stroke-width="2.4" opacity=".75"/>
+      <path d="M300 514 Q292 486 296 446" fill="none" stroke="#232840" stroke-width="2" opacity=".8"/>
+      <!-- head & hood -->
+      <path d="M298 394 Q300 372 318 368 Q332 372 334 392 Q330 406 314 408 Q302 406 298 394 Z" fill="#0c0e18"/>
+      <path d="M318 368 Q332 372 334 392 Q331 398 326 402" fill="none" stroke="#ffb87a" stroke-width="2" opacity=".7"/>
+      <!-- arm holding blade at side -->
+      <path d="M330 436 Q350 464 352 494" fill="none" stroke="#0c0e18" stroke-width="11" stroke-linecap="round"/>
+      <path d="M352 492 L390 540" stroke="#dfe3f2" stroke-width="4.6" stroke-linecap="round"/>
+      <path d="M346 486 L362 498" stroke="#c9a25c" stroke-width="5" stroke-linecap="round"/>
+      <!-- legs -->
+      <path d="M306 508 L304 530 M328 508 L334 528" stroke="#0c0e18" stroke-width="10" stroke-linecap="round"/>
+    </g>
+  </g>
+
+  <!-- foreground rocks -->
+  <path d="M1054 720 Q1090 664 1146 648 Q1196 624 1244 636 L1280 630 L1280 720 Z" fill="#06070d"/>
+  <path d="M0 720 L0 664 Q44 640 88 664 Q118 682 132 720 Z" fill="#06070d"/>
+
+  <!-- ══ HUD ══ -->
+  <g font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif">
+    <!-- portrait + bars (left, below the preview overlay chips) -->
+    <g transform="translate(40,104)">
+      <circle cx="30" cy="30" r="29" fill="rgba(8,10,18,.62)" stroke="#E5C27A" stroke-width="2"/>
+      <circle cx="30" cy="30" r="24" fill="rgba(229,194,122,.14)"/>
+      <path d="M30 14 Q42 18 43 32 Q42 42 30 46 Q18 42 17 32 Q18 18 30 14 Z" fill="#E5C27A" opacity=".92"/>
+      <path d="M23 32 Q30 38 37 32" fill="none" stroke="#2a2214" stroke-width="2.4" stroke-linecap="round"/>
+      <circle cx="24" cy="28" r="2.2" fill="#2a2214"/><circle cx="36" cy="28" r="2.2" fill="#2a2214"/>
+      <text x="70" y="-8" font-size="15" font-weight="600" fill="#fff" opacity=".9">守夜人 · Lv. 27</text>
+      <!-- HP -->
+      <rect x="70" y="0" width="248" height="12" rx="6" fill="rgba(8,10,18,.62)" stroke="rgba(255,255,255,.28)" stroke-width="1.2"/>
+      <rect x="71.5" y="1.5" width="212" height="9" rx="4.5" fill="#E5484D"/>
+      <rect x="71.5" y="1.5" width="212" height="4" rx="2" fill="#fff" opacity=".22"/>
+      <text x="328" y="11" font-size="13" font-weight="600" fill="#fff" opacity=".86">62 / 100</text>
+      <!-- stamina -->
+      <rect x="70" y="20" width="186" height="7" rx="3.5" fill="rgba(8,10,18,.62)" stroke="rgba(255,255,255,.22)" stroke-width="1"/>
+      <rect x="71" y="21" width="118" height="5" rx="2.5" fill="#7FD67F"/>
+    </g>
+
+    <!-- compass -->
+    <g transform="translate(640,22)" opacity=".92">
+      <rect x="-170" y="-2" width="340" height="30" rx="15" fill="rgba(8,10,18,.4)" stroke="rgba(255,255,255,.16)" stroke-width="1"/>
+      <g stroke="rgba(255,255,255,.38)" stroke-width="1.2">
+        <path d="M-120 8v8"/><path d="M-70 10v6"/><path d="M0 8v8"/><path d="M70 10v6"/><path d="M120 8v8"/>
+      </g>
+      <g font-size="13" font-weight="600" fill="#fff">
+        <text x="-148" y="18" text-anchor="middle" opacity=".6">W</text>
+        <text x="-98" y="18" text-anchor="middle" opacity=".38">NW</text>
+        <text x="-44" y="18" text-anchor="middle" opacity=".5">N</text>
+        <text x="44" y="18" text-anchor="middle" opacity=".5">E</text>
+        <text x="98" y="18" text-anchor="middle" opacity=".38">SE</text>
+        <text x="148" y="18" text-anchor="middle" opacity=".6">S</text>
+      </g>
+      <path d="M0 -4 L7 -12 L-7 -12 Z" fill="#FFC65C"/>
+      <path d="M0 32 L6 24 L-6 24 Z" fill="#FFC65C"/>
+    </g>
+
+    <!-- objective panel (right) -->
+    <g transform="translate(948,86)">
+      <rect width="292" height="76" rx="14" fill="rgba(8,10,18,.5)" stroke="rgba(255,255,255,.14)" stroke-width="1"/>
+      <rect x="0" y="12" width="4" height="52" rx="2" fill="#FFC65C"/>
+      <text x="20" y="30" font-size="10.5" font-weight="600" fill="#FFC65C" letter-spacing="1.5">主线任务</text>
+      <text x="20" y="52" font-size="17" font-weight="600" fill="#fff">点亮信标</text>
+      <text x="20" y="69" font-size="12" fill="#fff" opacity=".72">封印守卫 1 / 2　·　灯塔上层的门仍被锁着</text>
+    </g>
+
+    <!-- item slots (bottom-left, above the caption chip) -->
+    <g transform="translate(46,590)">
+      <g>
+        <rect width="46" height="46" rx="11" fill="rgba(8,10,18,.55)" stroke="rgba(255,255,255,.26)" stroke-width="1.2"/>
+        <rect x="11" y="12" width="24" height="24" rx="6" fill="rgba(229,194,122,.22)" stroke="#E5C27A" stroke-width="1.6"/>
+        <path d="M17 24h12M23 18v12" stroke="#E5C27A" stroke-width="1.8" stroke-linecap="round"/>
+        <text x="6" y="-6" font-size="11" font-weight="600" fill="#fff" opacity=".75">1</text>
+      </g>
+      <g transform="translate(54,0)">
+        <rect width="46" height="46" rx="11" fill="rgba(8,10,18,.55)" stroke="rgba(255,255,255,.26)" stroke-width="1.2"/>
+        <path d="M15 28 Q15 16 23 14 Q31 16 31 28 Z" fill="none" stroke="#8FD6FF" stroke-width="1.8"/>
+        <path d="M23 14v-3M19 30h8" stroke="#8FD6FF" stroke-width="1.8" stroke-linecap="round"/>
+        <text x="6" y="-6" font-size="11" font-weight="600" fill="#fff" opacity=".75">2</text>
+        <text x="41" y="41" font-size="11" font-weight="600" fill="#fff" opacity=".9" text-anchor="end">×2</text>
+      </g>
+      <g transform="translate(108,0)">
+        <rect width="46" height="46" rx="11" fill="rgba(8,10,18,.55)" stroke="rgba(255,255,255,.26)" stroke-width="1.2"/>
+        <path d="M14 22 L23 30 L32 22" fill="none" stroke="#FFC65C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M23 30V14" stroke="#FFC65C" stroke-width="2" stroke-linecap="round"/>
+        <text x="6" y="-6" font-size="11" font-weight="600" fill="#fff" opacity=".75">3</text>
+      </g>
+    </g>
+
+    <!-- minimap -->
+    <g transform="translate(1216,634)">
+      <circle r="62" fill="rgba(8,14,26,.62)" stroke="rgba(255,255,255,.32)" stroke-width="1.6"/>
+      <circle r="56" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="1"/>
+      <path d="M-50 8 Q-26 2 -10 -10 Q6 -24 24 -20 Q40 -12 48 6 L50 40 Q30 50 8 44 Q-16 42 -34 30 Q-46 22 -50 8 Z" fill="#2a3350" opacity=".8"/>
+      <path d="M-50 8 Q-26 2 -10 -10 Q6 -24 24 -20 Q40 -12 48 6" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="1.6"/>
+      <path d="M14 -28 L30 -62 L46 -28 Z" fill="#FFC65C"/>
+      <circle cx="30" cy="-44" r="9" fill="#FFC65C" opacity=".28"/>
+      <circle cx="-22" cy="16" r="4" fill="#FFC65C" opacity=".7"/>
+      <path d="M8 26 L15 14 L22 26 Z" fill="#fff"/>
+      <text x="0" y="-68" font-size="12" font-weight="600" fill="#fff" text-anchor="middle" opacity=".85">N</text>
+    </g>
+
+    <!-- subtitle -->
+    <g transform="translate(640,662)" text-anchor="middle">
+      <text y="0" font-size="13" font-weight="600" fill="#FFC65C" letter-spacing="1">守夜人</text>
+      <text y="21" font-size="18" fill="#fff" opacity=".94">「……灯塔的光，已经熄灭了太久。」</text>
+    </g>
+  </g>
+  <rect width="1280" height="720" fill="url(#vig)"/>
+</svg>`;
+}
+
+/* ───────────── 渲染：左栏 ───────────── */
+function renderProc(){
+  const p = state.selProc;
+  const t = $('procText');
+  if (!p){ t.textContent = '选择游戏进程'; t.classList.add('ph'); $('procHint').textContent = '未选择窗口'; }
+  else { t.textContent = p.exe + ' · ' + p.title; t.classList.remove('ph'); $('procHint').textContent = `${p.w}×${p.h} 客户区 · PID ${p.pid}`; }
+  updatePreviewEmpty();
+}
+function renderFreq(){
+  $('obsInput').value = fmtHz(state.observeHz);
+  $('actInput').value = String(state.actionHz);
+  $('obsHint').textContent = `0.5–10 Hz · 每 ${fmtHz(1000/state.observeHz)} 毫秒读取一帧 1280×720 画面`;
+  $('actHint').textContent = `5–60 Hz · 每 ${fmtHz(1000/state.actionHz)} 毫秒执行一拍键鼠动作`;
+  $('pvRate').textContent = `${fmtHz(state.observeHz)} Hz`;
+  updatePreviewEmpty();
+}
+$('obsInput').addEventListener('focus', e => e.target.select());
+$('actInput').addEventListener('focus', e => e.target.select());
+$('obsInput').addEventListener('keydown', e => { if (e.key === 'Enter'){ applyFreq(true); e.target.blur(); } else if (e.key === 'Escape'){ renderFreq(); e.target.blur(); } });
+$('actInput').addEventListener('keydown', e => { if (e.key === 'Enter'){ applyFreq(true); e.target.blur(); } else if (e.key === 'Escape'){ renderFreq(); e.target.blur(); } });
+$('obsInput').addEventListener('blur', () => applyFreq(false));
+$('actInput').addEventListener('blur', () => applyFreq(false));
+function applyFreq(showErrors){
+  let obs = parseFloat(($('obsInput').value || '').replace(',', '.').replace(/[^\d.]/g, ''));
+  let act = parseInt(($('actInput').value || '').replace(/[^\d]/g, ''), 10);
+  let ok = true;
+  if (!isFinite(obs)){ ok = false; obs = state.observeHz; } else { obs = Math.min(10, Math.max(0.5, Math.round(obs*10)/10)); }
+  if (!isFinite(act)){ ok = false; act = state.actionHz; } else { act = Math.min(60, Math.max(5, Math.round(act))); }
+  state.observeHz = obs; state.actionHz = act;
+  renderFreq();
+  if (!ok && showErrors) toast('频率输入无效，已恢复为有效值。', 'warning');
+}
+
+function renderMode(){
+  const adaptive = state.mode === 'adaptive';
+  $('segThumb').style.transform = adaptive ? 'translateX(0)' : 'translateX(100%)';
+  $('modeAdaptive').classList.toggle('active', adaptive);
+  $('modeInstant').classList.toggle('active', !adaptive);
+  $('modeDesc').textContent = adaptive
+    ? '先思考再行动 · 动态分配思考深度\n附带 24 秒记忆拼图与长程思考，适合探索与解谜'
+    : '跳过思考 · 直接输出短动作\n只带当前画面，最低延迟，适合反应与操作';
+  $('pvMode').textContent = adaptive ? '动态思考 · Adaptive' : '瞬时动作 · Instant';
+}
+function setMode(mode){
+  if (state.mode === mode) return;
+  state.mode = mode;
+  renderMode();
+  renderContext();
+  const name = mode === 'adaptive' ? '动态思考' : '瞬时动作';
+  if (state.hadSession){
+    pushLog({ type:'note', level:'info', text:`已切换到「${name}」模式，下一轮规划立即生效。` });
+  }
+  if (state.running){
+    toast(`已切换到「${name}」，正在用新策略重新规划。`, 'info');
+    restartSim();
+  }
+}
+$('modeAdaptive').addEventListener('click', () => setMode('adaptive'));
+$('modeInstant').addEventListener('click', () => setMode('instant'));
+
+/* ───────────── 上下文滑块 ───────────── */
+const ctxSlider = $('ctxSlider'), ctxThumb = $('ctxThumb'), ctxFill = $('ctxFill'), ctxHalo = $('ctxHalo');
+const CTX_MIN = 8, CTX_MAX = 256, CTX_STEP = 8;
+function ctxGeom(){
+  const w = ctxSlider.clientWidth || 224;
+  return { travel: w - 24, x: (state.contextK - CTX_MIN) / (CTX_MAX - CTX_MIN) * (w - 24) };
+}
+function renderContextSlider(){
+  const g = ctxGeom();
+  if (ctxThumb){ ctxThumb.style.left = g.x + 'px'; ctxHalo.style.left = (g.x - 3) + 'px'; ctxFill.style.width = (g.x + 12) + 'px'; }
+  $('ctxBubble').textContent = state.contextK + 'K';
+  ctxSlider.setAttribute('aria-valuenow', state.contextK);
+}
+function setContextK(k){
+  k = Math.max(CTX_MIN, Math.min(CTX_MAX, Math.round(k / CTX_STEP) * CTX_STEP));
+  if (k === state.contextK) return;
+  state.contextK = k;
+  renderContextSlider(); renderContext();
+  if (state.exitTimer) clearTimeout(state.exitTimer);
+}
+function ctxFromPointer(e){
+  const r = ctxSlider.getBoundingClientRect();
+  const s = fitScale || 1;
+  const travel = r.width / s - 24;
+  const x = Math.max(0, Math.min(travel, (e.clientX - r.left) / s - 12));
+  setContextK(CTX_MIN + x / travel * (CTX_MAX - CTX_MIN));
+}
+ctxSlider.addEventListener('pointerdown', e => {
+  ctxSlider.setPointerCapture(e.pointerId); ctxSlider.classList.add('drag'); ctxFromPointer(e); e.preventDefault();
+});
+ctxSlider.addEventListener('pointermove', e => { if (ctxSlider.classList.contains('drag')) ctxFromPointer(e); });
+const endDrag = e => { ctxSlider.classList.remove('drag'); if (ctxSlider.hasPointerCapture?.(e.pointerId)) ctxSlider.releasePointerCapture(e.pointerId); };
+ctxSlider.addEventListener('pointerup', endDrag); ctxSlider.addEventListener('pointercancel', endDrag);
+ctxSlider.addEventListener('keydown', e => {
+  let k = state.contextK;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') k += CTX_STEP;
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') k -= CTX_STEP;
+  else if (e.key === 'PageUp') k += CTX_STEP * 2;
+  else if (e.key === 'PageDown') k -= CTX_STEP * 2;
+  else if (e.key === 'Home') k = CTX_MIN;
+  else if (e.key === 'End') k = CTX_MAX;
+  else return;
+  e.preventDefault(); setContextK(k);
+});
+
+/* ───────────── 上下文占用 ───────────── */
+function computeUsage(){
+  if (state.usage) return state.usage;
+  return null;
+}
+function renderContext(){
+  const u = state.usage;
+  const host = $('ringHost'), arc = $('ringArc'), text = $('ringText'), detail = $('ctxDetail'), tip = $('ringTip');
+  if (!u){
+    text.textContent = 'N/A'; text.style.fontSize = '9.5px'; text.style.color = 'var(--ink-2)';
+    detail.textContent = 'N/A'; detail.classList.add('na');
+    arc.style.strokeDashoffset = '96.76';
+    tip.textContent = '上下文占用：尚无数据（发起模型请求后显示）';
+    return;
+  }
+  const ratio = Math.min(1, u.usedK / state.contextK);
+  const pct = Math.round(ratio * 100);
+  const C = 96.76;
+  arc.style.strokeDashoffset = String(C * (1 - Math.max(ratio, 0.02)));
+  const stroke = ratio >= .90 ? '#FF453A' : ratio >= .75 ? '#E69A2E' : '#1D1D1F';
+  arc.style.stroke = stroke;
+  text.textContent = pct >= 10 || pct === 0 ? pct + '%' : pct + '%';
+  text.style.fontSize = pct >= 100 ? '8.5px' : '9.5px';
+  text.style.color = '#6E6E73';
+  detail.textContent = `${fmtK(u.usedK)} / ${state.contextK}K`;
+  detail.classList.remove('na');
+  tip.textContent = `上下文占用 ${pct}%（估算）\n输入 ${fmtK(u.usedK)} / 窗口 ${state.contextK}K tokens\n系统 ${fmtK(u.systemK)} · 任务 ${fmtK(u.taskK)} · 视觉 ${fmtK(u.visionK)} · 记忆 ${fmtK(u.memoryK)} · 输出预留 ${fmtK(u.outK)}`;
+}
+function refreshUsage(){
+  const adaptive = state.mode === 'adaptive';
+  const hasSession = state.hadSession && state.loadedModel;
+  if (!hasSession || state.turn === 0){ state.usage = null; renderContext(); return; }
+  const jitter = ((state.turn * 37) % 10) / 10;
+  const systemK = 3.8, taskK = 0.2, outK = 0.3;
+  const visionK = adaptive ? 2.0 : 1.1;
+  const memoryK = adaptive ? round1(1.7 + jitter * 1.1) : 0.05;
+  const usedK = round1(systemK + taskK + visionK + memoryK + outK);
+  state.usage = { systemK, taskK, visionK, memoryK, outK, usedK };
+  renderContext();
+}
+
+/* ───────────── 预览 ───────────── */
+function syncPreviewHeight(){
+  const w = $('previewHost').clientWidth;
+  if (!w) return;
+  let h = Math.round(w * 9 / 16);
+  h = Math.max(230, Math.min(560, h));
+  $('previewHost').style.height = h + 'px';
+}
+function updatePreviewEmpty(){
+  const p = $('previewHost');
+  const hasImage = state.hadSession && !!state.loadedModel;
+  if (hasImage) return;
+  const p2 = state.selProc;
+  if (!p2){ $('peTitle').textContent = '选择游戏窗口后开始观察'; $('peSub').textContent = `画面会以 1280×720 · ${fmtHz(state.observeHz)} Hz 送入模型`; }
+  else if (!state.loadedModel){ $('peTitle').textContent = '窗口已就绪，等待加载模型'; $('peSub').textContent = `${p2.exe} · 画面以 1280×720 · ${fmtHz(state.observeHz)} Hz 送入模型`; }
+  else { $('peTitle').textContent = '已就绪，点击「开始」进入游戏'; $('peSub').textContent = `${p2.exe} · 画面以 1280×720 · ${fmtHz(state.observeHz)} Hz 送入模型`; }
+}
+function renderPreview(){
+  const host = $('previewHost');
+  const hasImage = state.hadSession && !!state.loadedModel;
+  $('sceneWrap').style.display = hasImage ? 'block' : 'none';
+  $('pvVignette').style.display = hasImage ? 'block' : 'none';
+  $('previewEmpty').classList.toggle('show', !hasImage);
+  host.classList.toggle('paused', hasImage && state.paused);
+  // chips only make sense with an image
+  host.querySelectorAll('.chip').forEach(c => c.style.display = hasImage ? '' : 'none');
+  if (hasImage){
+    $('liveDot').classList.toggle('on', state.running);
+    $('liveText').textContent = state.paused ? '已暂停' : (state.running ? '实时' : '预览');
+    $('pvCaption').textContent = state.paused ? '画面已冻结 · 采集已停止' : `最新画面 · 第 ${state.turn} 轮 · 刚刚`;
+    $('pausedTitle').textContent = state.paused ? (state.autoPaused ? '已自动暂停' : '已暂停') : '';
+    $('pausedSub').textContent = state.paused
+      ? (state.autoPaused ? '键鼠已释放；发送指令或点击「继续」可恢复' : '键鼠已全部释放，画面采集已停止')
+      : '';
+  }
+  updatePreviewEmpty();
+}
+
+/* ───────────── 运行状态 ───────────── */
+function renderRun(){
+  const running = state.running, paused = state.paused;
+  const chip = $('statusChip');
+  chip.classList.remove('running','paused','busy');
+  let st = '待机';
+  if (state.loading){ st = '正在加载模型…'; chip.classList.add('busy'); }
+  else if (state.unloading){ st = '正在卸载模型…'; chip.classList.add('busy'); }
+  else if (running){ st = '运行中'; chip.classList.add('running'); }
+  else if (paused){ st = state.autoPaused ? '已自动暂停' : '已暂停'; chip.classList.add('paused'); }
+  else if (state.loadedModel){ st = '模型已就绪'; chip.classList.add('running'); }
+  $('statusText').textContent = st;
+
+  $('startBtn').disabled = running || state.starting;
+  $('startText').textContent = running ? '运行中' : paused ? '继续' : '开始';
+  $('pauseBtn').disabled = !(running && !state.starting);
+  $('startBtn').title = (paused ? '继续（Ctrl+Enter）' : '开始（Ctrl+Enter）');
+  $('clearBtn').disabled = running || state.loading || state.unloading;
+  $('composerInput').disabled = state.loading || state.unloading;
+  $('modelPicker').disabled = state.loading || state.unloading;
+  $('settingsBtn').disabled = state.loading || state.unloading;
+  $('loadBtn').disabled = state.loading || state.unloading || !state.selModel || state.selModel === state.loadedModel;
+  $('unloadBtn').disabled = state.loading || state.unloading || !state.loadedModel;
+
+  renderPreview();
+  renderModelBar();
+  renderProc();
+  updateSend();
+}
+
+/* ───────────── 模型栏 ───────────── */
+const modelById = (id) => MODELS.find(m => m.id === id);
+function renderModelBar(){
+  const sel = state.selModel;
+  const loadingThis = state.loading && !!state.loadingModel;
+  const txt = $('modelText');
+  if (loadingThis){ txt.textContent = `正在加载 ${state.loadingModel} …`; txt.classList.remove('ph'); }
+  else if (!sel){ txt.textContent = '选择要加载的模型'; txt.classList.add('ph'); }
+  else { txt.textContent = sel; txt.classList.remove('ph'); }
+  const dot = $('modelDot');
+  dot.classList.toggle('loading', loadingThis);
+  dot.classList.toggle('loaded', !loadingThis && !!state.loadedModel && state.loadedModel === sel);
+  $('loadText').textContent = state.loading ? '加载中…' : '加载模型';
+  $('loadIcon').classList.toggle('spin', state.loading);
+  $('loadIcon').innerHTML = state.loading
+    ? '<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1.2a4.8 4.8 0 1 1-4.4 2.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'
+    : '<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1v7.2M2.6 5.4L6 8.8l3.4-3.4M1.4 10.6h9.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  $('unloadBtn').querySelector('span:last-child').textContent = state.unloading ? '卸载中…' : '卸载模型';
+  $('modelPicker').title = state.loadedModel ? `已加载：${state.loadedModel}（Ctrl+L 更换模型）` : '选择要加载的模型（Ctrl+L）';
+  const ep = state.provider === 'ollama' ? 'Ollama 本地' : 'OpenAI 兼容';
+  const root = (state.baseUrl[state.provider] || '').replace(/\/+$/, '');
+  const chat = state.provider === 'ollama' ? root + '/v1/chat/completions' : (root.endsWith('/v1') ? root + '/chat/completions' : root + '/v1/chat/completions');
+  $('flModelEndpoint').textContent = `${ep} · ${chat}`;
+  $('flModelTip').textContent = state.provider === 'ollama'
+    ? '提示：先在终端执行 ollama pull qwen2.5vl:7b 等命令拉取视觉模型；加载后会驻留显存约 30 分钟，卸载按钮可立即释放。'
+    : '提示：OpenAI 兼容服务的「加载」会做一次最小对话校验连通性与模型名；「卸载」只解除本程序的绑定，不会关闭远端模型。';
+}
+
+/* ───────────── 日志渲染 ───────────── */
+const logList = $('logList'), logScroll = $('logScroll'), logEmpty = $('logEmpty');
+let autoScroll = true;
+function tierName(t){ return t === 'high' ? '深度' : t === 'medium' ? '标准' : t === 'low' ? '轻量' : '瞬时'; }
+function confClass(c){ return c >= .72 ? 'good' : c >= .6 ? 'mid' : 'bad'; }
+function entryEl(e){
+  const wrap = document.createElement('div');
+  if (e.type === 'thought'){
+    const card = document.createElement('div');
+    card.className = 'log-card tier-' + e.tier + '-card';
+    const off = e.tier === 'off';
+    const head = document.createElement('div');
+    head.className = 'lc-head';
+    head.innerHTML = `<span class="lc-turn">第 ${e.turn} 轮</span><span class="tier ${e.tier}">${tierName(e.tier)}${e.tier === 'off' ? '' : ' · ' + e.budget + ' tok'}</span><span class="conf ${confClass(e.conf)}">置信度 ${e.conf.toFixed(2)}</span>`;
+    card.appendChild(head);
+    const think = document.createElement('div');
+    think.className = 'think' + (off ? ' off' : '');
+    think.textContent = off ? '未思考 · 直接输出最短动作' : e.think;
+    card.appendChild(think);
+    if (e.memory){
+      const mem = document.createElement('div'); mem.className = 'mem';
+      mem.innerHTML = `<b>${off ? '要点' : '记忆'}</b>${esc(e.memory)}`; card.appendChild(mem);
+    }
+    const act = document.createElement('div'); act.className = 'act';
+    act.innerHTML = `<b>动作</b>${esc(e.actions)}`; card.appendChild(act);
+    const foot = document.createElement('div'); foot.className = 'lc-foot';
+    foot.innerHTML = `<span>${off ? '跳过思考' : '思考预算 ' + e.budget + ' tok'}</span><span>延迟 ${e.lat.toFixed(1)} s</span>${off ? '' : `<span>视角：当前帧${state.mode === 'adaptive' ? ' + 24 秒记忆拼图' : ''}</span>`}`;
+    card.appendChild(foot);
+    wrap.appendChild(card);
+  } else if (e.type === 'invalid'){
+    const card = document.createElement('div'); card.className = 'log-invalid';
+    card.innerHTML = `<div class="ti"><svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M6 1.4l5 9H1z" stroke="#B26A00" stroke-width="1.4" stroke-linejoin="round"/><path d="M6 4.6v2.6M6 8.9v.2" stroke="#B26A00" stroke-width="1.4" stroke-linecap="round"/></svg>${esc(e.title)}</div><div class="tx">${esc(e.text)}</div><div class="hx">${esc(e.hint)}</div>`;
+    wrap.appendChild(card);
+  } else if (e.type === 'note'){
+    const d = document.createElement('div'); d.className = 'log-note ' + (e.level || 'info');
+    d.innerHTML = `<span class="nd"></span><span class="nt">${esc(e.text)}</span>`;
+    wrap.appendChild(d);
+  } else if (e.type === 'user'){
+    const d = document.createElement('div'); d.className = 'log-user';
+    d.innerHTML = `<div class="ul">用户补充指令</div><div class="ut">${esc(e.text)}</div>`;
+    wrap.appendChild(d);
+  }
+  return wrap;
+}
+function pushLog(e, opts = {}){
+  logEmpty.classList.remove('show');
+  logList.appendChild(entryEl(e));
+  // cap DOM node count to keep the prototype snappy
+  while (logList.children.length > 40) logList.removeChild(logList.firstChild);
+  if (autoScroll) requestAnimationFrame(() => { logScroll.scrollTop = logScroll.scrollHeight; });
+}
+function renderAllLog(){
+  logList.innerHTML = '';
+  SEED_LOG.forEach(e => logList.appendChild(entryEl(e)));
+  logEmpty.classList.toggle('show', logList.children.length === 0);
+  requestAnimationFrame(() => { logScroll.scrollTop = logScroll.scrollHeight; autoScroll = true; $('scrollBottomBtn').classList.remove('show'); });
+}
+logScroll.addEventListener('scroll', () => {
+  const nearBottom = logScroll.scrollHeight - logScroll.scrollTop - logScroll.clientHeight <= 32;
+  autoScroll = nearBottom;
+  $('scrollBottomBtn').classList.toggle('show', !nearBottom && logList.children.length > 0);
+});
+$('scrollBottomBtn').addEventListener('click', () => {
+  autoScroll = true; $('scrollBottomBtn').classList.remove('show');
+  logScroll.scrollTo({ top: logScroll.scrollHeight, behavior:'smooth' });
+});
+
+/* ───────────── 模拟运行 ───────────── */
+function nextThought(){
+  state.turn += 1;
+  $('turnBadge').textContent = `${state.turn} 轮`;
+  const pool = state.mode === 'adaptive' ? ADAPTIVE_POOL : INSTANT_POOL;
+  const tpl = pool[state.simPoolIndex % pool.length]; state.simPoolIndex += 1;
+  // 偶尔插一条解析失败（仅动态思考模式下演示）
+  if (state.mode === 'adaptive' && state.turn % 5 === 0){
+    pushLog({ type:'invalid', title:`输出无效 · 第 ${state.turn} 轮`, text:'actions 第 2 步缺少 duration_ms 字段；无法确定这次移动要持续多久。', hint:'已自动重试，并把思考预算临时提升到「深度」。' });
+    const retry = { ...tpl, turn: state.turn + 1, tier:'high', budget:896, lat:4.5, conf:0.61 };
+    state.turn += 1; $('turnBadge').textContent = `${state.turn} 轮`;
+    pushLog({ type:'thought', ...retry });
+  } else {
+    pushLog({ type:'thought', turn: state.turn, ...tpl });
+  }
+  refreshUsage();
+  renderPreview();
+}
+function stopSim(){ clearTimeout(state.simTimer); state.simTimer = null; }
+function scheduleSim(ms){
+  stopSim();
+  state.simTimer = setTimeout(() => {
+    if (!state.running) return;
+    nextThought();
+    scheduleSim(4300);
+  }, ms);
+}
+function restartSim(){ if (state.running){ scheduleSim(1300); } else stopSim(); }
+
+/* ───────────── 开始 / 暂停 / 清空 ───────────── */
+function startRun(){
+  if (state.running || state.starting) return;
+  if (!state.loadedModel){
+    toast('请先选择并加载模型，再开始游戏。', 'warning'); openFlyout('model', $('modelPicker')); return;
+  }
+  if (!state.selProc){
+    toast('请先选择要控制的游戏进程。', 'warning'); openFlyout('process', $('procPicker')); return;
+  }
+  const resume = state.paused;
+  state.starting = true; renderRun();
+  setTimeout(() => {
+    state.starting = false;
+    state.running = true; state.paused = false; state.autoPaused = false;
+    if (!state.hadSession){
+      state.hadSession = true; state.turn = 1; state.simPoolIndex = 0;
+      $('turnBadge').textContent = '1 轮';
+      refreshUsage();
+      pushLog({ type:'note', level:'success', text:`已激活游戏窗口并开始采集画面（${fmtHz(state.observeHz)} Hz · 1280×720），正在规划第一轮动作。` });
+    } else if (resume){
+      pushLog({ type:'note', level:'info', text:'已恢复运行，重新激活游戏窗口并交给它键鼠焦点。' });
+    }
+    renderRun();
+    toast(resume ? '已继续运行 · 已把焦点切回游戏窗口' : '已开始 · 正在把焦点切回游戏窗口…', 'success');
+    scheduleSim(1500);
+  }, 420);
+}
+function pauseRun(automatic = false, reason = ''){
+  if (!state.running) return;
+  state.running = false; state.paused = true; state.autoPaused = automatic;
+  stopSim();
+  clearTimeout(state.sendResumeTimer); state.sendResumeTimer = null;
+  if (reason) pushLog({ type:'note', level:'warning', text: reason });
+  else pushLog({ type:'note', level:'info', text:'已暂停，全部按键与鼠标键已释放。' });
+  renderRun();
+  toast(reason || '已暂停，键鼠已释放。', automatic ? 'warning' : 'success');
+}
+$('startBtn').addEventListener('click', startRun);
+$('pauseBtn').addEventListener('click', () => pauseRun(false));
+$('clearBtn').addEventListener('click', () => {
+  if (state.running) return;
+  state.turn = 0; state.simPoolIndex = 0; state.usage = null;
+  $('turnBadge').textContent = '0 轮';
+  logList.innerHTML = '';
+  logEmpty.classList.add('show');
+  $('scrollBottomBtn').classList.remove('show');
+  if (state.hadSession) pushLog({ type:'note', level:'info', text:'已清空最近 24 秒画面、历史思考、预算状态与待发指令。' });
+  renderContext();
+  toast('记忆与日志已清空，下一次开始会从全新状态规划。', 'success');
+});
+
+/* ───────────── composer ───────────── */
+const composer = $('composerInput');
+function updateSend(){ $('sendBtn').disabled = !composer.value.trim() || state.loading || state.unloading; }
+composer.addEventListener('input', updateSend);
+composer.addEventListener('keydown', e => {
+  if (e.key === 'Enter'){ e.preventDefault(); sendComposer(); }
+  else if (e.key === 'Escape'){ composer.value = ''; updateSend(); }
+});
+$('sendBtn').addEventListener('click', sendComposer);
+function sendComposer(){
+  const text = composer.value.trim();
+  if (!text) return;
+  if (!state.loadedModel){ toast('请先选择并加载模型，再发送指令。', 'warning'); openFlyout('model', $('modelPicker')); return; }
+  if (!state.selProc){ toast('请先选择要控制的游戏进程。', 'warning'); openFlyout('process', $('procPicker')); return; }
+  composer.value = ''; updateSend();
+  pushLog({ type:'user', text });
+  if (!state.hadSession){
+    pushLog({ type:'note', level:'success', text:'已记录这条指令；点击「开始」后它会随第一轮请求发给模型。' });
+    toast('已记录这条指令；点击「开始」后它会随第一轮请求发给模型。', 'success');
+    return;
+  }
+  if (state.running){
+    toast('已把补充指令交给模型，正在中止旧动作并重新规划。', 'success');
+    stopSim(); scheduleSim(1700);
+    pushLog({ type:'note', level:'info', text:'用户补充指令已排入下一轮提示词（最高优先级），当前动作计划被中止并重新规划。' });
+  } else if (state.paused && state.autoPaused){
+    toast('已发送补充指令，正在把焦点切回游戏并继续运行…', 'success');
+    state.sendResumeTimer = setTimeout(() => {
+      if (state.paused){
+        state.running = true; state.paused = false; state.autoPaused = false;
+        renderRun();
+        pushLog({ type:'note', level:'info', text:'已恢复运行，补充指令将随下一轮请求发给模型。' });
+        scheduleSim(1500);
+      }
+    }, 650);
+  } else {
+    toast('指令已排队，点击「继续」后会连同最新画面一起发给模型。', 'success');
+  }
+}
+
+/* ───────────── 模型浮层 ───────────── */
+function buildModelList(opts = {}){
+  const list = $('modelList'); list.innerHTML = '';
+  if (state.modelRefreshing){
+    list.innerHTML = '<div class="fl-hint">正在读取模型列表…</div>'; return;
+  }
+  const sel = state.selModel;
+  MODELS.forEach(m => {
+    const row = document.createElement('button');
+    row.className = 'row' + (m.id === sel ? ' sel' : '') + (state.loading ? ' dim' : '');
+    const isSel = m.id === sel;
+    const isLoaded = state.loadedModel === m.id;
+    const isLoading = state.loading && state.loadingModel === m.id;
+    let badge = '';
+    if (isLoaded) badge = '<span class="row-badge loaded">已加载</span>';
+    else if (isLoading) badge = '<span class="row-badge loading">加载中…</span>';
+    else if (isSel) badge = '<span class="row-badge selb">已选择</span>';
+    row.innerHTML = `<span class="row-ic" style="background:${m.tint}">${m.letter}</span>
+      <span class="row-main"><span class="row-name">${esc(m.id)}</span><div class="row-sub">${esc(m.family)} · ${m.params} · ${m.quant} · ${m.size}</div></span>
+      <span class="row-right">${badge}<span class="radio"><svg width="9" height="8" viewBox="0 0 10 9" fill="none"><path d="M1.2 4.6l2.5 2.6 5-5.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>`;
+    row.addEventListener('click', () => selectModel(m.id));
+    list.appendChild(row);
+  });
+}
+function updateModelFlyoutStatus(){
+  const el = $('flModelStatus');
+  if (state.modelRefreshing){ el.textContent = '正在读取模型列表…'; return; }
+  el.textContent = state.loading
+    ? `正在加载 ${state.loadingModel} … 首次载入可能需要几十秒`
+    : `发现 ${MODELS.length} 个模型 · 点击选择，再点上方「加载模型」载入`;
+}
+function refreshModelList(announce){
+  if (state.modelRefreshing) return;
+  state.modelRefreshing = true;
+  buildModelList(); updateModelFlyoutStatus();
+  $('flModelRefresh').firstElementChild.classList.add('spin');
+  setTimeout(() => {
+    state.modelRefreshing = false;
+    $('flModelRefresh').firstElementChild.classList.remove('spin');
+    buildModelList(); updateModelFlyoutStatus();
+    if (announce) toast(`已刷新：发现 ${MODELS.length} 个模型`, 'success', 2000);
+  }, 650);
+}
+function selectModel(id){
+  closeFlyout();
+  if (state.loading || state.unloading) return;
+  if (id === state.selModel) return;
+  const oldLoaded = state.loadedModel;
+  if (oldLoaded && oldLoaded !== id){
+    // 与真实程序一致：更换模型会先安全停止会话并卸载旧模型
+    stopSim(); clearTimeout(state.sendResumeTimer);
+    state.running = false; state.paused = false; state.autoPaused = false; state.starting = false;
+    state.hadSession = false; state.turn = 0; state.usage = null; state.simPoolIndex = 0;
+    $('turnBadge').textContent = '0 轮';
+    logList.innerHTML = '';
+    logEmpty.classList.remove('show');
+    // 旧模型卸载提示
+    pushLog({ type:'note', level:'info', text:`更换模型：已卸载 ${oldLoaded}，显存已释放。` });
+    state.loadedModel = null;
+    state.selModel = id;
+    renderRun(); renderContext();
+  } else {
+    state.selModel = id;
+    renderRun();
+  }
+  toast(oldLoaded ? `已切换为 ${id}，点击「加载模型」后生效。` : `已选择 ${id}，点击「加载模型」载入。`, 'info');
+}
+function loadModel(){
+  if (state.loading || state.unloading) return;
+  const id = state.selModel;
+  if (!id){ toast('请先选择要加载的模型，再点击「加载模型」。', 'warning'); openFlyout('model', $('modelPicker')); return; }
+  if (id === state.loadedModel){ toast(`${id} 已经加载好了，可以直接开始。`, 'info'); return; }
+  closeFlyout();
+  state.loading = true; state.loadingModel = id;
+  renderRun(); buildModelList(); updateModelFlyoutStatus();
+  pushLog({ type:'note', level:'info', text:`正在加载模型 ${id} …（首次载入可能需要几十秒）` });
+  toast(`正在加载 ${id} …`, 'info');
+  const m = modelById(id);
+  setTimeout(() => {
+    state.loading = false; state.loadedModel = id; state.loadingModel = null;
+    renderRun(); buildModelList(); updateModelFlyoutStatus();
+    pushLog({ type:'note', level:'success', text:`模型 ${id} 已就绪：模型已加载到显存（约 ${m.vram}，keep_alive=30m）。` });
+    toast(`${id} 模型已加载到显存（约 ${m.vram}，keep_alive=30m）。`, 'success');
+  }, 1900);
+}
+function unloadModel(){
+  if (state.loading || state.unloading || !state.loadedModel) return;
+  const id = state.loadedModel;
+  // 先安全停止会话（释放键鼠、取消在途推理），再卸载
+  stopSim(); clearTimeout(state.sendResumeTimer);
+  state.running = false; state.paused = false; state.autoPaused = false; state.starting = false;
+  state.hadSession = false; state.turn = 0; state.usage = null; state.simPoolIndex = 0;
+  $('turnBadge').textContent = '0 轮';
+  logList.innerHTML = ''; logEmpty.classList.remove('show');
+  state.unloading = true;
+  renderRun(); renderContext(); buildModelList();
+  pushLog({ type:'note', level:'info', text:`正在卸载模型 ${id} …` });
+  toast(`正在卸载 ${id} …`, 'info');
+  setTimeout(() => {
+    state.unloading = false; state.loadedModel = null;
+    renderRun(); buildModelList(); updateModelFlyoutStatus();
+    pushLog({ type:'note', level:'success', text:`已卸载模型 ${id}，显存已释放。` });
+    toast(`已卸载 ${id}，显存已释放。`, 'success');
+  }, 1300);
+}
+$('loadBtn').addEventListener('click', loadModel);
+$('unloadBtn').addEventListener('click', unloadModel);
+$('flModelRefresh').addEventListener('click', e => { e.stopPropagation(); refreshModelList(true); });
+
+/* ───────────── 进程浮层 ───────────── */
+function buildProcList(opts = {}){
+  const list = $('procList'); list.innerHTML = '';
+  if (state.procRefreshing){ list.innerHTML = '<div class="fl-hint">正在读取窗口列表…</div>'; return; }
+  PROCS.forEach(p => {
+    const sel = state.selProc && state.selProc.pid === p.pid;
+    const row = document.createElement('button');
+    row.className = 'row' + (sel ? ' sel' : '');
+    row.innerHTML = `<span class="row-ic" style="background:${p.tint}">${p.letter}</span>
+      <span class="row-main"><span class="row-name">${esc(p.exe)}</span><div class="row-sub">${esc(p.title)}</div><div class="row-meta">${p.w}×${p.h} 客户区 · PID ${p.pid}</div></span>
+      <span class="row-right"><span class="radio"><svg width="9" height="8" viewBox="0 0 10 9" fill="none"><path d="M1.2 4.6l2.5 2.6 5-5.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>`;
+    row.addEventListener('click', () => selectProc(p));
+    list.appendChild(row);
+  });
+}
+function refreshProcList(announce){
+  if (state.procRefreshing) return;
+  state.procRefreshing = true;
+  buildProcList();
+  $('flProcRefresh').firstElementChild.classList.add('spin');
+  $('procRefresh').querySelector('.ric').classList.add('spin');
+  setTimeout(() => {
+    state.procRefreshing = false;
+    $('flProcRefresh').firstElementChild.classList.remove('spin');
+    $('procRefresh').querySelector('.ric').classList.remove('spin');
+    buildProcList();
+    if (announce) toast(`已刷新：发现 ${PROCS.length} 个游戏窗口`, 'success', 2000);
+  }, 600);
+}
+function selectProc(p){
+  closeFlyout();
+  if (state.selProc && state.selProc.pid === p.pid) return;
+  const hadSession = state.hadSession || state.running || state.paused;
+  if (hadSession){
+    stopSim(); clearTimeout(state.sendResumeTimer);
+    state.running = false; state.paused = false; state.autoPaused = false; state.starting = false;
+    state.hadSession = false; state.turn = 0; state.usage = null; state.simPoolIndex = 0;
+    $('turnBadge').textContent = '0 轮';
+    logList.innerHTML = ''; logEmpty.classList.remove('show');
+    renderContext();
+  }
+  state.selProc = p;
+  renderRun();
+  if (hadSession){
+    pushLog({ type:'note', level:'info', text:`已切换到「${p.exe}」，上一局会话的画面、思考与日志已清空。` });
+  } else {
+    pushLog({ type:'note', level:'info', text:`已选择「${p.exe}」（${p.w}×${p.h}）。${state.loadedModel ? '可直接点击「开始」。' : '加载模型后即可开始。'}` });
+  }
+  toast(`已选择 ${p.exe}`, 'success');
+}
+$('procRefresh').addEventListener('click', e => { e.stopPropagation(); refreshProcList(true); });
+$('flProcRefresh').addEventListener('click', e => { e.stopPropagation(); refreshProcList(true); });
+
+/* ───────────── 设置浮层 ───────────── */
+const settings = { baseUrl:{ ollama:'http://127.0.0.1:11434', openai:'http://127.0.0.1:8000' }, apiKey:'', extraBody:'' };
+function renderSettings(){
+  const ollama = state.provider === 'ollama';
+  $('setOllama').className = ollama ? 'btn-primary' : 'btn-glass';
+  $('setOpenai').className = ollama ? 'btn-glass' : 'btn-primary';
+  $('setUrl').value = settings.baseUrl[state.provider];
+  $('setUrl').placeholder = ollama ? 'http://127.0.0.1:11434' : 'http://127.0.0.1:8000';
+  $('setKey').value = settings.apiKey;
+  $('setExtra').value = settings.extraBody;
+  $('setUrlHint').textContent = ollama
+    ? '例如 http://127.0.0.1:11434；可只填根地址，程序会自动补全 /v1。'
+    : '例如 http://127.0.0.1:8000 或 https://api.example.com；只填根地址时程序会自动补全 /v1。';
+  $('setErr').classList.remove('show');
+  $('setUrlField').classList.remove('invalid'); $('setExtraField').classList.remove('invalid');
+}
+function switchProvider(p){
+  // 切换前先记下当前标签页里正在编辑的地址，方便来回切换
+  const cur = $('setUrl').value.trim();
+  if (/^https?:\/\/[^\s]+$/i.test(cur)) settings.baseUrl[state.provider] = cur.replace(/\/+$/, '');
+  state.provider = p;
+  renderSettings();
+}
+function saveSettings(){
+  const url = $('setUrl').value.trim();
+  const extra = $('setExtra').value.trim();
+  const err = $('setErr');
+  $('setUrlField').classList.remove('invalid'); $('setExtraField').classList.remove('invalid');
+  if (!/^https?:\/\/[^\s]+$/i.test(url)){
+    err.textContent = '服务地址需要以 http:// 或 https:// 开头，例如 http://127.0.0.1:11434。'; err.classList.add('show'); $('setUrlField').classList.add('invalid'); return;
+  }
+  if (extra){
+    try {
+      const parsed = JSON.parse(extra);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not object');
+    } catch {
+      err.textContent = '附加请求参数必须是一个 JSON 对象，例如 {"chat_template_kwargs":{"enable_thinking":"__THINK__"}}。'; err.classList.add('show'); $('setExtraField').classList.add('invalid'); return;
+    }
+  }
+  settings.baseUrl[state.provider] = url.replace(/\/+$/, '');
+  settings.apiKey = $('setKey').value.trim();
+  settings.extraBody = extra;
+  state.baseUrl = settings.baseUrl; state.apiKey = settings.apiKey; state.extraBody = settings.extraBody;
+  closeFlyout();
+  renderModelBar();
+  toast('设置已保存，正在刷新模型列表…', 'success');
+}
+$('setOllama').addEventListener('click', () => switchProvider('ollama'));
+$('setOpenai').addEventListener('click', () => switchProvider('openai'));
+$('setCancel').addEventListener('click', () => closeFlyout());
+$('setSave').addEventListener('click', saveSettings);
+$('setUrl').addEventListener('keydown', e => { if (e.key === 'Enter') saveSettings(); });
+$('setExtra').addEventListener('keydown', e => { if (e.key === 'Enter') saveSettings(); });
+
+/* ───────────── 浮层定位与开关 ───────────── */
+const FLYOUTS = {
+  process: { el: $('flyProcess'), anchor: $('procPicker'), onOpen: () => { if (!state.procListLoaded){ refreshProcList(false); state.procListLoaded = true; } else buildProcList(); } },
+  model:   { el: $('flyModel'),   anchor: $('modelPicker'), onOpen: () => { updateModelFlyoutStatus(); refreshModelList(false); } },
+  settings:{ el: $('flySettings'), anchor: $('settingsBtn'), alignRight: true, onOpen: () => { renderSettings(); } },
+};
+function openFlyout(name, anchor){
+  const cfg = FLYOUTS[name];
+  const appRect = app.getBoundingClientRect();
+  const rect = cfg.anchor.getBoundingClientRect();
+  const el = cfg.el;
+  el.classList.add('open');
+  const s = fitScale || 1;
+  const w = el.offsetWidth, h = el.offsetHeight;
+  const anchorLeft = (rect.left - appRect.left) / s;
+  const anchorRight = (rect.right - appRect.left) / s;
+  const anchorBottom = (rect.bottom - appRect.top) / s;
+  let left = anchorLeft;
+  if (cfg.alignRight) left = anchorRight - w + 8;
+  left = Math.max(10, Math.min(1480 - w - 10, left));
+  let top = anchorBottom + 8;
+  if (top + h > 940 - 10) top = Math.max(52, 940 - h - 10);
+  el.style.left = left + 'px'; el.style.top = top + 'px';
+  state.flyout = name;
+  cfg.onOpen();
+}
+function closeFlyout(){
+  Object.values(FLYOUTS).forEach(f => f.el.classList.remove('open'));
+  state.flyout = null;
+}
+document.addEventListener('pointerdown', e => {
+  if (!state.flyout) return;
+  const inside = e.target.closest && (e.target.closest('.flyout') || (e.target.closest('[data-trigger]')));
+  if (!inside) closeFlyout();
+}, true);
+[['procPicker','process'],['modelPicker','model'],['settingsBtn','settings']].forEach(([id, name]) => {
+  $(id).addEventListener('click', e => {
+    e.stopPropagation();
+    if (state.flyout === name) closeFlyout(); else { closeFlyout(); openFlyout(name, $(id)); }
+  });
+});
+
+/* ───────────── 提示词面板 ───────────── */
+const promptInput = $('promptInput');
+function renderPromptMeta(){
+  $('promptCount').textContent = `${promptInput.value.length} 字`;
+}
+promptInput.value = DEFAULT_PROMPT;
+renderPromptMeta();
+promptInput.addEventListener('input', () => {
+  renderPromptMeta();
+  $('autosave').classList.add('saving'); $('autosaveText').textContent = '正在保存…';
+  clearTimeout(state.saveTimer);
+  state.saveTimer = setTimeout(() => {
+    $('autosave').classList.remove('saving'); $('autosaveText').textContent = '已保存';
+  }, 500);
+});
+document.querySelectorAll('[data-preset]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const key = btn.getAttribute('data-preset');
+    const text = PRESETS[key];
+    if (promptInput.value.includes(text)){ toast(`提示词里已经有「${PRESET_NAMES[key]}」策略了。`, 'info', 2200); return; }
+    const cur = promptInput.value.replace(/\s+$/, '');
+    promptInput.value = (cur ? cur + '\n\n' : '') + text;
+    renderPromptMeta();
+    promptInput.dispatchEvent(new Event('input'));
+    toast(`已追加「${PRESET_NAMES[key]}」策略到提示词末尾。`, 'success', 2200);
+  });
+});
+
+/* ───────────── 窗口按钮 / 快捷键 ───────────── */
+$('capMin').addEventListener('click', () => toast('原型演示：最小化在桌面程序中由系统处理。', 'info', 1800));
+$('capMax').addEventListener('click', () => toast('原型演示：最大化在桌面程序中由系统处理。', 'info', 1800));
+$('capClose').addEventListener('click', () => toast('原型演示：关闭窗口会先释放全部按键并停止会话。', 'info', 2200));
+document.addEventListener('keydown', e => {
+  const ctrl = e.ctrlKey || e.metaKey;
+  if (ctrl && !e.shiftKey && e.key.toLowerCase() === 'l'){ e.preventDefault(); if (state.flyout === 'model') closeFlyout(); else { closeFlyout(); openFlyout('model', $('modelPicker')); } return; }
+  if (ctrl && !e.shiftKey && e.key === 'Enter'){
+    e.preventDefault();
+    if (document.activeElement === composer || document.activeElement === promptInput) sendComposer(); else startRun();
+    return;
+  }
+  if (ctrl && e.shiftKey && e.key.toLowerCase() === 'p'){ e.preventDefault(); pauseRun(false); return; }
+  if (e.key === 'Escape'){
+    if (state.flyout) { closeFlyout(); return; }
+    if (document.activeElement === composer){ composer.value = ''; updateSend(); }
+  }
+});
+
+/* ───────────── 尺寸同步 ───────────── */
+let fitScale = 1;
+function fitStage(){
+  const sw = (window.innerWidth - 32) / 1480;
+  const sh = (window.innerHeight - 32) / 940;
+  fitScale = Math.max(0.45, Math.min(1, sw, sh));
+  document.querySelector('.stage').style.transform = `translate(-50%,-50%) scale(${fitScale})`;
+}
+new ResizeObserver(() => { syncPreviewHeight(); }).observe($('previewHost').parentElement);
+new ResizeObserver(() => { renderContextSlider(); }).observe(ctxSlider);
+window.addEventListener('resize', () => { fitStage(); syncPreviewHeight(); renderContextSlider(); });
+
+/* ───────────── 启动 ───────────── */
+function init(){
+  fitStage();
+  $('sceneWrap').innerHTML = sceneSVG();
+  renderPromptMeta();
+  renderFreq();
+  renderMode();
+  renderContextSlider();
+  state.turn = 20; state.simPoolIndex = 0;
+  refreshUsage();
+  renderAllLog();
+  $('turnBadge').textContent = '20 轮';
+  renderRun();
+  syncPreviewHeight();
+  renderContextSlider();
+  // 初始状态：演示为“运行中”，自动规划循环启动
+  scheduleSim(4200);
+}
+init();
+})();
+</script>
+</body>
+</html>
